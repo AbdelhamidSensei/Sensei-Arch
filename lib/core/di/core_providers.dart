@@ -25,6 +25,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:sensei/core/database/app_database.dart';
+import 'package:sensei/core/database/database_connection.dart';
 import 'package:sensei/core/logger/app_logger.dart';
 import 'package:sensei/core/logger/app_logger_impl.dart';
 import 'package:sensei/core/network/auth_interceptor.dart';
@@ -97,4 +99,18 @@ final dioProvider = Provider<Dio>((ref) {
     authInterceptor: ref.watch(authInterceptorProvider),
     loggingInterceptor: ref.watch(loggingInterceptorProvider),
   );
+});
+
+// ──────────────────────────────────────────────────────────────────
+// DATABASE
+// ──────────────────────────────────────────────────────────────────
+
+/// Provides the single [AppDatabase] instance backed by a file on disk.
+///
+/// PLAIN ENGLISH: the local SQLite database. Previously this lived in
+/// users_providers.dart using NativeDatabase.memory() (data lost on close).
+/// Now it's file-backed via [openConnection] so data persists across
+/// app restarts — critical for mood, points, streaks, and cache.
+final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  return AppDatabase(openConnection());
 });

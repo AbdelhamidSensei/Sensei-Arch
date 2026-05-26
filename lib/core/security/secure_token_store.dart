@@ -38,4 +38,18 @@ abstract class SecureTokenStore {
 
   /// Deletes both tokens (logout).
   Future<void> clear();
+
+  // ── Mock auth helpers (prototype only) ────────────────────────────
+
+  /// Returns true if a mock auth token exists (i.e., user is "logged in").
+  ///
+  /// PLAIN ENGLISH: the prototype has no real backend. "Authenticated"
+  /// simply means this key is present. The router guard checks this.
+  Future<bool> hasMockAuthToken();
+
+  /// Saves a mock auth token to simulate a successful login.
+  Future<void> saveMockAuthToken();
+
+  /// Deletes the mock auth token to simulate logout.
+  Future<void> clearMockAuthToken();
 }

@@ -1,22 +1,23 @@
 // ═══════════════════════════════════════════════════════════════════
 // FILE:     splash_screen.dart
 // LAYER:    presentation
-// PURPOSE:  The first screen the user sees — shows app logo/branding
-//           briefly, then navigates to auth or home based on login state.
+// PURPOSE:  IDH-branded splash screen with auth check and redirect.
 //
 // PLAIN ENGLISH:
-//   A 2-second splash screen that checks if the user has a saved token.
-//   If yes → navigate to Home. If no → navigate to Sign In.
-//   This is where you'd do app initialization (load config, check version).
+//   Full-screen brandWine background with the IDH logo and a thin
+//   animated progress indicator. After 1.5 seconds, checks if the
+//   user has a mock auth token:
+//     - true  → navigates to /home (Phase 3 changes this to /dashboard)
+//     - false → navigates to /welcome
 //
 // WHO CREATES ME:
 //   GoRouter (initial route '/').
 //
 // WHO USES ME:
-//   The user sees this for ~2 seconds on app launch.
+//   First screen the user sees on every cold start.
 //
 // WHAT I TALK TO:
-//   SecureTokenStore (to check login state), GoRouter (to navigate).
+//   SecureTokenStore (auth check), GoRouter (navigation).
 // ═══════════════════════════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
@@ -24,14 +25,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:sensei/core/di/core_providers.dart';
+import 'package:sensei/core/theme/app_colors.dart';
+import 'package:sensei/core/theme/app_spacing.dart';
+import 'package:sensei/features/mood/di/mood_providers.dart';
 
-/// Splash screen — brief branding + login state check.
+/// IDH-branded splash screen with auth state check.
 ///
-/// PLAIN ENGLISH: the "loading" screen. Shows the app name while
-/// we check if the user is already logged in. Then redirects.
-///
-/// Called by: GoRouter (route '/').
-/// Calls: SecureTokenStore, GoRouter.
+/// PLAIN ENGLISH: shows the IDH logo on a wine background for 1.5s,
+/// then redirects based on whether the user is "logged in".
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
@@ -40,8 +41,6 @@ class SplashScreen extends ConsumerStatefulWidget {
 }
 
 class _SplashScreenState extends ConsumerState<SplashScreen> {
-  // 'initState' runs once when the widget is first inserted.
-  // 'dispose' runs when it's removed — free resources here.
   @override
   void initState() {
     super.initState();
@@ -49,50 +48,70 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _navigateAfterDelay() async {
-    // Wait 2 seconds for splash branding.
-    await Future<void>.delayed(const Duration(seconds: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
 
     if (!mounted) return;
 
-    // Check if user has a saved token (is logged in).
     final tokenStore = ref.read(secureTokenStoreProvider);
     final logger = ref.read(appLoggerProvider);
-    final token = await tokenStore.getAccessToken();
+
+    // Seed mood history on first launch (uses shared_preferences flag).
+    try {
+      await ref.read(moodRepositoryProvider).seedMoodHistory();
+    } catch (e) {
+      logger.w('Mood seed failed', screen: 'SplashScreen', error: e);
+    }
+
+    final isAuthenticated = await tokenStore.hasMockAuthToken();
 
     if (!mounted) return;
 
-    if (token != null) {
-      logger.i('User has token, navigating to Home', screen: 'SplashScreen');
-      context.go('/home');
+    if (isAuthenticated) {
+      logger.i('User authenticated, navigating to Dashboard', screen: 'SplashScreen');
+      context.go('/dashboard');
     } else {
-      logger.i('No token, navigating to Sign In', screen: 'SplashScreen');
-      context.go('/sign-in');
+      logger.i('No auth token, navigating to Welcome', screen: 'SplashScreen');
+      context.go('/welcome');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.brandWine,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // App icon/logo placeholder.
-            Icon(
-              Icons.track_changes,
-              size: 80,
-              color: Theme.of(context).colorScheme.primary,
+            // IDH logo placeholder
+            Image.asset(
+              'assets/images/idh_logo.png',
+              width: 120,
+              height: 120,
+              errorBuilder: (_, _, _) => const Icon(
+                Icons.local_hospital,
+                size: 80,
+                color: AppColors.white,
+              ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.xxl),
             Text(
-              'Sensei',
-              style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.primary,
+              'MY HR APP',
+              style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                    color: AppColors.white,
+                    fontWeight: FontWeight.w800,
                   ),
             ),
-            const SizedBox(height: 16),
-            const CircularProgressIndicator(),
+            const SizedBox(height: AppSpacing.huge),
+            // Thin animated progress indicator
+            const SizedBox(
+              width: 160,
+              child: LinearProgressIndicator(
+                color: AppColors.brandRose,
+                backgroundColor: AppColors.brandCrimson,
+                minHeight: 3,
+              ),
+            ),
           ],
         ),
       ),

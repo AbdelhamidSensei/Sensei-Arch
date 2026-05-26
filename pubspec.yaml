@@ -35,8 +35,25 @@ dependencies:
   # Navigation
   go_router: ^14.8.1
 
-  # File path for optional log file sink
+  # File path for Drift file-backed DB + log file sink
   path_provider: ^2.1.5
+  path: ^1.9.1
+
+  # UI
+  google_fonts: ^6.2.1
+  flutter_svg: ^2.0.16
+  cached_network_image: ^3.4.1
+  shimmer: ^3.0.0
+
+  # Charts & animations
+  fl_chart: ^0.69.2
+  flutter_animate: ^4.5.2
+  confetti: ^0.8.0
+  lottie: ^3.3.0
+
+  # Utilities
+  intl: ^0.20.1
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
@@ -53,5 +70,27 @@ dev_dependencies:
   # Testing
   mocktail: ^1.0.4
 
+  # App icon & splash
+  flutter_launcher_icons: ^0.14.3
+  flutter_native_splash: ^2.4.5
+
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/lottie/
+
+# ── App icon configuration ────────────────────────────────────
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/idh_logo.png"
+  adaptive_icon_background: "#A50D1A"
+  adaptive_icon_foreground: "assets/images/idh_logo.png"
+
+# ── Native splash configuration ───────────────────────────────
+flutter_native_splash:
+  color: "#A50D1A"
+  android: true
+  ios: true
+  fullscreen: true

@@ -91,6 +91,35 @@ class SecureTokenStoreImpl implements SecureTokenStore {
   Future<void> clear() async {
     await _secureStorage.delete(key: SecureKeys.kAccessToken);
     await _secureStorage.delete(key: SecureKeys.kRefreshToken);
+    await _secureStorage.delete(key: SecureKeys.kMockAuthToken);
     _logger.i('All tokens cleared', className: 'SecureTokenStore');
+  }
+
+  // ── Mock auth helpers (prototype only) ────────────────────────────
+
+  @override
+  Future<bool> hasMockAuthToken() async {
+    final token = await _secureStorage.read(key: SecureKeys.kMockAuthToken);
+    final exists = token != null;
+    _logger.v(
+      'Mock auth token check: ${exists ? 'present' : 'absent'}',
+      className: 'SecureTokenStore',
+    );
+    return exists;
+  }
+
+  @override
+  Future<void> saveMockAuthToken() async {
+    await _secureStorage.write(
+      key: SecureKeys.kMockAuthToken,
+      value: 'mock_token_idh_prototype',
+    );
+    _logger.i('Mock auth token saved', className: 'SecureTokenStore');
+  }
+
+  @override
+  Future<void> clearMockAuthToken() async {
+    await _secureStorage.delete(key: SecureKeys.kMockAuthToken);
+    _logger.i('Mock auth token cleared', className: 'SecureTokenStore');
   }
 }

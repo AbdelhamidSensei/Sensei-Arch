@@ -26,4 +26,11 @@ abstract final class SecureKeys {
 
   /// Key for the long-lived refresh token (used to get a new access token).
   static const String kRefreshToken = 'refresh_token';
+
+  /// Key for the mock auth token used during the prototype demo.
+  ///
+  /// PLAIN ENGLISH: the prototype has no real backend, so "logged in"
+  /// just means this key exists in secure storage. The splash screen
+  /// and router guard check for it.
+  static const String kMockAuthToken = 'mock_auth_token';
 }

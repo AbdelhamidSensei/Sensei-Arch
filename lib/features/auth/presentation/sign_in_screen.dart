@@ -1,38 +1,42 @@
 // ═══════════════════════════════════════════════════════════════════
 // FILE:     sign_in_screen.dart
 // LAYER:    presentation
-// PURPOSE:  A simple sign-in screen with email/password fields.
-//           For demo purposes, any input "signs in" by saving a fake token.
+// PURPOSE:  IDH-branded sign-in screen with gradient header, form card,
+//           and mock auth flow via SignInViewModel.
 //
 // PLAIN ENGLISH:
-//   This is the login page. In a real app you'd call an auth API.
-//   For this demo/template, pressing "Sign In" saves a fake token
-//   and navigates to Home. This demonstrates the auth flow pattern:
-//   enter credentials → call API → save token → navigate.
+//   The login page. Features a brandWine gradient header (top 35%)
+//   with the IDH logo, a white rounded card overlapping the header
+//   with username/password fields, and Sign In / Guest buttons.
+//   Delegates all logic to SignInViewModel. Navigates to /home on
+//   success (Phase 3 changes this to /dashboard).
 //
 // WHO CREATES ME:
 //   GoRouter (route '/sign-in').
 //
 // WHO USES ME:
-//   User lands here from Splash if not authenticated.
+//   User lands here from Welcome or when the auth guard redirects.
 //
 // WHAT I TALK TO:
-//   SecureTokenStore (to save token), GoRouter (to navigate), AppLogger.
+//   SignInViewModel (via Riverpod), GoRouter (navigation).
 // ═══════════════════════════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:sensei/core/di/core_providers.dart';
+import 'package:sensei/core/theme/app_colors.dart';
+import 'package:sensei/core/theme/app_radii.dart';
+import 'package:sensei/core/theme/app_spacing.dart';
+import 'package:sensei/core/widgets/idh_button.dart';
+import 'package:sensei/core/widgets/idh_text_field.dart';
+import 'package:sensei/features/auth/di/auth_providers.dart';
 
-/// Sign-in screen with email and password fields.
+/// IDH-branded sign-in screen.
 ///
-/// PLAIN ENGLISH: the login page. For demo purposes, any input works.
-/// In production, you'd validate fields and call a real auth API.
-///
-/// Called by: GoRouter (route '/sign-in').
-/// Calls: SecureTokenStore, GoRouter, AppLogger.
+/// PLAIN ENGLISH: gradient header + white card with login form.
+/// All auth logic lives in the ViewModel — this widget only draws
+/// pixels and listens for success to navigate.
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
 
@@ -41,120 +45,189 @@ class SignInScreen extends ConsumerStatefulWidget {
 }
 
 class _SignInScreenState extends ConsumerState<SignInScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isLoading = false;
+  final _usernameController = TextEditingController(
+    text: 'ahmed.hassan@idhholding.com',
+  );
+  final _passwordController = TextEditingController(text: 'password');
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  Future<void> _onSignInPressed() async {
-    final logger = ref.read(appLoggerProvider);
-    final tokenStore = ref.read(secureTokenStoreProvider);
-
-    logger.d('Sign in button pressed', screen: 'SignInScreen');
-
-    setState(() => _isLoading = true);
-
-    // Simulate network delay (in real app, call auth API here).
-    await Future<void>.delayed(const Duration(seconds: 1));
-
-    // Save a fake token (in real app, save the token from API response).
-    await tokenStore.saveAccessToken('demo_token_${DateTime.now().millisecondsSinceEpoch}');
-
-    logger.i('Sign in successful, navigating to Home', screen: 'SignInScreen');
-
-    if (!mounted) return;
-
-    // Navigate to home and clear the back stack (can't go back to sign-in).
-    context.go('/home');
-  }
-
   @override
   Widget build(BuildContext context) {
+    final uiState = ref.watch(signInViewModelProvider);
+    final viewModel = ref.read(signInViewModelProvider.notifier);
+
+    // Listen for success and navigate
+    ref.listen(signInViewModelProvider, (prev, next) {
+      if (next.isSuccess) {
+        context.go('/dashboard');
+      }
+      if (next.errorMessage != null && prev?.errorMessage != next.errorMessage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(next.errorMessage!)),
+        );
+      }
+    });
+
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Center(
-            child: SingleChildScrollView(
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            // ─── Gradient header (top 35%) ─────────────────────
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.only(
+                top: MediaQuery.of(context).padding.top + AppSpacing.xxl,
+                bottom: AppSpacing.huge + 20, // extra space for card overlap
+              ),
+              decoration: const BoxDecoration(gradient: AppColors.brandGradient),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Header
-                  Icon(
-                    Icons.track_changes,
-                    size: 64,
-                    color: Theme.of(context).colorScheme.primary,
+                  // IDH logo
+                  Image.asset(
+                    'assets/images/idh_logo.png',
+                    width: 72,
+                    height: 72,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.local_hospital,
+                      size: 56,
+                      color: AppColors.white,
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
                   Text(
-                    'Welcome to Sensei',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                    'Sign in',
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                          color: AppColors.white,
                         ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Sign in to continue',
-                    textAlign: TextAlign.center,
+                    'Welcome back to MY HR APP',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: AppColors.white.withValues(alpha: 0.85),
                         ),
-                  ),
-                  const SizedBox(height: 48),
-
-                  // Email field
-                  TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Password field
-                  TextField(
-                    controller: _passwordController,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: Icon(Icons.lock_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-
-                  // Sign In button
-                  FilledButton(
-                    onPressed: _isLoading ? null : _onSignInPressed,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Sign In'),
                   ),
                 ],
               ),
             ),
-          ),
+
+            // ─── White card (overlapping header by 20px) ───────
+            Transform.translate(
+              offset: const Offset(0, -20),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+                padding: const EdgeInsets.all(AppSpacing.xxl),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceCard,
+                  borderRadius: BorderRadius.circular(AppRadii.card),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x15000000),
+                      blurRadius: 24,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Username
+                    IdhTextField(
+                      controller: _usernameController,
+                      label: 'Username',
+                      hint: 'Enter your email',
+                      prefixIcon: Icons.email_outlined,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // Password
+                    IdhTextField(
+                      controller: _passwordController,
+                      label: 'Password',
+                      hint: 'Enter your password',
+                      obscureText: _obscurePassword,
+                      prefixIcon: Icons.lock_outlined,
+                      textInputAction: TextInputAction.done,
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                        ),
+                        onPressed: () {
+                          setState(() => _obscurePassword = !_obscurePassword);
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+
+                    // Forgot Password
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Contact IT Helpdesk'),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          'Forgot Password?',
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: AppColors.brandCrimson,
+                                  ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // Sign In button
+                    IdhButton.primary(
+                      label: 'Sign In',
+                      isExpanded: true,
+                      isLoading: uiState.isLoading,
+                      onPressed: uiState.isLoading
+                          ? null
+                          : () => viewModel.signIn(
+                                _usernameController.text,
+                                _passwordController.text,
+                              ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Continue as Guest
+                    IdhButton.ghost(
+                      label: 'Continue as Guest',
+                      isExpanded: true,
+                      onPressed:
+                          uiState.isLoading ? null : viewModel.signInAsGuest,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // ─── Footer ────────────────────────────────────────
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'v1.0.0 \u00B7 IDH \u00A9 2026',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppColors.textMuted,
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.xxl),
+          ],
         ),
       ),
     );
