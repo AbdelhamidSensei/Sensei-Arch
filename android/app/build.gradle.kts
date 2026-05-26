@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.abdelhamid.sensei"
+    namespace = "com.idh.hr_app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "com.idh.hr_app"
-        minSdk = flutter.minSdkVersion
+        minSdk = 21
         targetSdk = flutter.targetSdkVersion
         versionCode = 1
         versionName = "1.0.0"
