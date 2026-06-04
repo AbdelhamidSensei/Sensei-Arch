@@ -143,6 +143,24 @@ class AdJsInjector {
     return data;
   };
 
+  // FIX 1b: Hook Response.prototype.json — THE critical fix for MOBILE
+  // YouTube. The mobile player reads its config via `await response.json()`,
+  // which uses the browser's NATIVE JSON parser and completely bypasses the
+  // JSON.parse hook above. Without this, the first video on m.youtube.com
+  // still schedules a pre-roll ad (the ~4s of VP9 decoder churn + black
+  // screen seen in the logs). This catches that path.
+  const origResponseJson = Response.prototype.json;
+  Response.prototype.json = function() {
+    return origResponseJson.apply(this, arguments).then(function(data) {
+      if (data && typeof data === 'object' &&
+          (data.adPlacements || data.playerAds || data.adSlots ||
+           data.streamingData || data.playerConfig)) {
+        return stripAdsObject(data);
+      }
+      return data;
+    });
+  };
+
   // FIX 2: Intercept the embedded ytInitialPlayerResponse directly, in
   // case YouTube assigns it as an object literal (bypassing JSON.parse).
   // Object.defineProperty lets us run code whenever YouTube SETS the value.
@@ -170,58 +188,20 @@ class AdJsInjector {
     });
   } catch(e) {}
 
-  // ── Intercept fetch — block ad URLs + strip ad data from player responses ──
+  // ── Intercept fetch — ONLY block ad URLs ──
+  // We no longer rewrite player/browse responses here. The old approach
+  // buffered the ENTIRE response via response.text() before returning it,
+  // which ADDED latency to every video load. Now the Response.prototype.json
+  // and JSON.parse hooks above strip ads inline with zero buffering, so this
+  // interceptor only needs to block outright ad-server requests.
   const origFetch = window.fetch;
   window.fetch = function(input, init) {
     const url = (input instanceof Request) ? input.url : String(input);
-
     if (isAdUrl(url)) {
       return Promise.resolve(new Response('{}', {
         status: 200, headers: {'content-type':'application/json'}
       }));
     }
-
-    // Intercept player API to strip ad config from response
-    if (url.includes('/youtubei/v1/player')) {
-      return origFetch.apply(this, arguments).then(function(response) {
-        return response.text().then(function(text) {
-          const cleaned = stripAdsFromPlayerResponse(text);
-          return new Response(cleaned, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: response.headers,
-          });
-        });
-      });
-    }
-
-    // Also strip ads from browse/next responses (homepage, search results)
-    if (url.includes('/youtubei/v1/browse') || url.includes('/youtubei/v1/next')) {
-      return origFetch.apply(this, arguments).then(function(response) {
-        return response.text().then(function(text) {
-          try {
-            const data = JSON.parse(text);
-            // Remove ad slots from browse responses
-            if (data) {
-              delete data.adSlots;
-              delete data.playerAds;
-            }
-            return new Response(JSON.stringify(data), {
-              status: response.status,
-              statusText: response.statusText,
-              headers: response.headers,
-            });
-          } catch(e) {
-            return new Response(text, {
-              status: response.status,
-              statusText: response.statusText,
-              headers: response.headers,
-            });
-          }
-        });
-      });
-    }
-
     return origFetch.apply(this, arguments);
   };
 
