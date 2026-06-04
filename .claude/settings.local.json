@@ -22,7 +22,11 @@
       "Bash(git branch:*)",
       "Bash(git status:*)",
       "Bash(git add:*)",
-      "Bash(git reset:*)"
+      "Bash(git reset:*)",
+      "mcp__Claude_in_Chrome__tabs_context_mcp",
+      "mcp__Claude_Preview__preview_start",
+      "PowerShell(flutter build web --debug 2>&1)",
+      "PowerShell(\\(Get-Command dhttpd -ErrorAction SilentlyContinue\\) -ne $null; \\(Get-Command dart -ErrorAction SilentlyContinue\\) -ne $null)"
     ]
   }
 }

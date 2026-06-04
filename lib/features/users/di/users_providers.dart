@@ -36,7 +36,7 @@ import 'package:sensei/features/users/presentation/detail/user_detail_view_model
 import 'package:sensei/features/users/presentation/list/users_list_ui_state.dart';
 import 'package:sensei/features/users/presentation/list/users_list_view_model.dart';
 
-import 'package:drift/native.dart';
+import 'package:sensei/features/users/data/local/database/database_connection.dart';
 
 // ──────────────────────────────────────────────────────────────────
 // DATABASE
@@ -44,7 +44,7 @@ import 'package:drift/native.dart';
 
 /// Provides the Drift database instance.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
-  return AppDatabase(NativeDatabase.memory());
+  return AppDatabase(openConnection());
 });
 
 /// Provides the [UsersDao] from the database.

@@ -30,6 +30,8 @@ import 'package:sensei/core/logger/app_logger_impl.dart';
 import 'package:sensei/core/network/auth_interceptor.dart';
 import 'package:sensei/core/network/dio_client.dart';
 import 'package:sensei/core/network/logging_interceptor.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:sensei/core/security/in_memory_secure_storage.dart';
 import 'package:sensei/core/security/secure_storage.dart';
 import 'package:sensei/core/security/secure_storage_impl.dart';
 import 'package:sensei/core/security/secure_token_store.dart';
@@ -55,7 +57,9 @@ final appLoggerProvider = Provider<AppLogger>((ref) {
 // ──────────────────────────────────────────────────────────────────
 
 /// Provides the encrypted key-value storage implementation.
+/// Falls back to in-memory storage on web where OS-level secure storage is unavailable.
 final secureStorageProvider = Provider<SecureStorage>((ref) {
+  if (kIsWeb) return InMemorySecureStorage();
   return SecureStorageImpl();
 });
 
