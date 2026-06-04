@@ -82,34 +82,93 @@ class AdJsInjector {
     return false;
   }
 
-  // ── Strip ad data from YouTube player API responses ──
-  // This is the KEY fix: YouTube fetches player config via /youtubei/v1/player
-  // The response contains adPlacements, adSlots, playerAds etc.
-  // By stripping these from the response, the player never even tries to
-  // load an ad — no black screen, no delay.
-  function stripAdsFromPlayerResponse(text) {
+  // ── Strip ad fields from a player-response OBJECT (fast, in-place) ──
+  // Works on the parsed object directly. This is called from THREE places:
+  // the JSON.parse hook, the ytInitialPlayerResponse setter, and the
+  // fetch/XHR string strippers below.
+  function stripAdsObject(data) {
     try {
-      const data = JSON.parse(text);
-      if (data) {
-        delete data.adPlacements;
-        delete data.adSlots;
-        delete data.adBreakParams;
-        delete data.playerAds;
-        delete data.adParams;
-        delete data.adBreakHeartbeatParams;
+      if (data && typeof data === 'object') {
+        if (data.adPlacements) delete data.adPlacements;
+        if (data.adSlots) delete data.adSlots;
+        if (data.playerAds) delete data.playerAds;
+        if (data.adBreakParams) delete data.adBreakParams;
+        if (data.adParams) delete data.adParams;
+        if (data.adBreakHeartbeatParams) delete data.adBreakHeartbeatParams;
         if (data.playerConfig) {
-          delete data.playerConfig.adRequestConfig;
-          delete data.playerConfig.adsRequestConfig;
+          if (data.playerConfig.adRequestConfig) delete data.playerConfig.adRequestConfig;
+          if (data.playerConfig.adsRequestConfig) delete data.playerConfig.adsRequestConfig;
         }
-        if (data.responseContext) {
+        if (data.responseContext && data.responseContext.adSignalsInfo) {
           delete data.responseContext.adSignalsInfo;
         }
       }
-      return JSON.stringify(data);
+    } catch(e) {}
+    return data;
+  }
+
+  function stripAdsFromPlayerResponse(text) {
+    try {
+      return JSON.stringify(stripAdsObject(JSON.parse(text)));
     } catch(e) {
       return text;
     }
   }
+
+  // ═══════════════════════════════════════════════════════════════
+  // THE KEY FIX — hook JSON.parse + ytInitialPlayerResponse
+  // ═══════════════════════════════════════════════════════════════
+  //
+  // The 10-second black screen happens on the FIRST video because its
+  // player config (with ad data) is embedded directly in the page HTML
+  // as `window.ytInitialPlayerResponse` — it is NOT fetched, so the
+  // fetch/XHR interceptors below never see it. The player schedules a
+  // pre-roll ad, the ad video is network-blocked, and the player waits
+  // ~10s for it to time out before playing the real video.
+  //
+  // FIX 1: Hook JSON.parse. YouTube parses nearly every player response
+  // (embedded AND fetched) through JSON.parse. Stripping ads here is the
+  // single most reliable catch-all. This is the same technique used by
+  // every major YouTube ad blocker. It's O(1) per call — just a few
+  // property checks — so the perf cost is negligible.
+  const origJSONParse = JSON.parse;
+  JSON.parse = function() {
+    const data = origJSONParse.apply(this, arguments);
+    // Only touch objects that look like a player/browse response
+    if (data && typeof data === 'object' &&
+        (data.adPlacements || data.playerAds || data.adSlots ||
+         data.streamingData || data.playerConfig)) {
+      return stripAdsObject(data);
+    }
+    return data;
+  };
+
+  // FIX 2: Intercept the embedded ytInitialPlayerResponse directly, in
+  // case YouTube assigns it as an object literal (bypassing JSON.parse).
+  // Object.defineProperty lets us run code whenever YouTube SETS the value.
+  let _ytPlayerResponse = undefined;
+  try {
+    Object.defineProperty(window, 'ytInitialPlayerResponse', {
+      configurable: true,
+      get: function() { return _ytPlayerResponse; },
+      set: function(v) { _ytPlayerResponse = stripAdsObject(v); },
+    });
+  } catch(e) {}
+
+  // Same for ytInitialData (homepage/search feed ads)
+  let _ytInitialData = undefined;
+  try {
+    Object.defineProperty(window, 'ytInitialData', {
+      configurable: true,
+      get: function() { return _ytInitialData; },
+      set: function(v) {
+        try {
+          if (v && v.adSlots) delete v.adSlots;
+        } catch(e) {}
+        _ytInitialData = v;
+      },
+    });
+  } catch(e) {}
 
   // ── Intercept fetch — block ad URLs + strip ad data from player responses ──
   const origFetch = window.fetch;
