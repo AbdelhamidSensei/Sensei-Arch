@@ -3,10 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'package:vistream/app/app.dart';
+import 'package:vistream/features/settings/data/settings_service.dart';
+import 'package:vistream/features/settings/presentation/settings_providers.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // media_kit must be initialized before any Player is created.
   MediaKit.ensureInitialized();
-  runApp(const ProviderScope(child: VistreamApp()));
+  final settings = await SettingsService.load();
+  runApp(
+    ProviderScope(
+      overrides: [appSettingsProvider.overrideWith((ref) => settings)],
+      child: const VistreamApp(),
+    ),
+  );
 }
