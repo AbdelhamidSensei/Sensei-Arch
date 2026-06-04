@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vistream — Native Extraction Mockup</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, sans-serif; }
+  body {
+    background: #0d0d0f;
+    color: #fff;
+    padding: 32px 16px 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  h1 { font-size: 26px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: #9a9aa2; font-size: 14px; margin-bottom: 28px; text-align:center; }
+  .phones {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .phone {
+    width: 300px;
+    height: 640px;
+    background: #1a1a1d;
+    border-radius: 36px;
+    border: 6px solid #2a2a2e;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+  }
+  .phone-label {
+    text-align: center;
+    margin-top: 12px;
+    font-size: 13px;
+    color: #ff4444;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  /* Status bar */
+  .statusbar {
+    height: 28px; display:flex; align-items:center; justify-content:space-between;
+    padding: 0 16px; font-size: 11px; color:#bbb; flex-shrink:0;
+  }
+  /* App bar */
+  .appbar {
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 10px 14px; flex-shrink:0;
+  }
+  .logo { display:flex; align-items:center; gap:7px; font-weight:700; font-size:17px; }
+  .logo .dot { width:22px; height:22px; border-radius:50%; background:#ff2d2d;
+    display:flex; align-items:center; justify-content:center; }
+  .logo .dot::after { content:'▶'; font-size:9px; color:#fff; margin-left:1px; }
+  .appbar-icons { display:flex; gap:14px; color:#ccc; font-size:17px; }
+
+  .screen { flex:1; overflow-y:auto; }
+  .screen::-webkit-scrollbar { width:0; }
+
+  /* Search bar */
+  .searchbar {
+    margin: 4px 14px 12px; background:#26262b; border-radius:22px;
+    padding:9px 14px; display:flex; align-items:center; gap:9px;
+    color:#888; font-size:13px;
+  }
+
+  /* Chips */
+  .chips { display:flex; gap:8px; padding: 0 14px 12px; overflow-x:auto; }
+  .chip { background:#26262b; border-radius:8px; padding:6px 13px; font-size:12px;
+    white-space:nowrap; color:#ddd; }
+  .chip.active { background:#fff; color:#000; font-weight:600; }
+
+  /* Video card */
+  .vcard { margin-bottom: 16px; }
+  .thumb {
+    width:100%; aspect-ratio:16/9; background:linear-gradient(135deg,#333,#1e1e22);
+    position:relative; display:flex; align-items:center; justify-content:center;
+  }
+  .thumb .dur { position:absolute; bottom:7px; right:7px; background:rgba(0,0,0,.85);
+    font-size:10px; padding:2px 5px; border-radius:4px; }
+  .thumb .ph { font-size:30px; opacity:.25; }
+  .thumb.t1 { background:linear-gradient(135deg,#5a2d82,#2d1e4a); }
+  .thumb.t2 { background:linear-gradient(135deg,#82452d,#4a2e1e); }
+  .thumb.t3 { background:linear-gradient(135deg,#2d8255,#1e4a3a); }
+  .thumb.t4 { background:linear-gradient(135deg,#2d5a82,#1e3a4a); }
+  .vmeta { display:flex; gap:10px; padding: 9px 14px 0; }
+  .avatar { width:34px; height:34px; border-radius:50%; flex-shrink:0;
+    background:linear-gradient(135deg,#ff5d5d,#b22); }
+  .vtitle { font-size:13.5px; font-weight:600; line-height:1.3; margin-bottom:3px; }
+  .vsub { font-size:11.5px; color:#9a9aa2; }
+  .badge-noads { display:inline-block; background:#0c3; color:#fff; font-size:9px;
+    padding:1px 5px; border-radius:4px; margin-left:6px; vertical-align:middle; font-weight:700;}
+
+  /* Bottom nav */
+  .bottomnav {
+    height:54px; background:#161619; border-top:1px solid #2a2a2e;
+    display:flex; justify-content:space-around; align-items:center; flex-shrink:0;
+  }
+  .navitem { display:flex; flex-direction:column; align-items:center; gap:3px;
+    font-size:9px; color:#777; }
+  .navitem.active { color:#fff; }
+  .navitem .ic { font-size:18px; }
+
+  /* Watch screen */
+  .player {
+    width:100%; aspect-ratio:16/9; background:#000; position:relative;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .player .playbtn { width:54px; height:54px; border-radius:50%;
+    background:rgba(255,45,45,.92); display:flex; align-items:center; justify-content:center;
+    font-size:20px; }
+  .player .controls { position:absolute; bottom:8px; left:10px; right:10px;
+    display:flex; align-items:center; gap:8px; font-size:10px; color:#fff; }
+  .player .bar { flex:1; height:3px; background:rgba(255,255,255,.3); border-radius:2px; position:relative;}
+  .player .bar::after { content:''; position:absolute; left:0; top:0; height:100%;
+    width:32%; background:#ff2d2d; border-radius:2px;}
+  .player .sb-marker { position:absolute; top:0; height:100%; width:14%; left:55%;
+    background:rgba(0,200,80,.6); border-radius:2px; }
+  .watch-info { padding:13px 14px; }
+  .watch-title { font-size:15px; font-weight:700; line-height:1.35; margin-bottom:7px; }
+  .watch-stats { font-size:12px; color:#9a9aa2; margin-bottom:13px; }
+  .actions { display:flex; gap:8px; margin-bottom:14px; overflow-x:auto; }
+  .actbtn { background:#26262b; border-radius:18px; padding:8px 14px; font-size:12px;
+    display:flex; gap:6px; align-items:center; white-space:nowrap; }
+  .actbtn.dl { background:#ff2d2d; font-weight:600; }
+  .channel-row { display:flex; align-items:center; gap:10px; padding:11px 0;
+    border-top:1px solid #2a2a2e; border-bottom:1px solid #2a2a2e; margin-bottom:13px; }
+  .sub-btn { margin-left:auto; background:#fff; color:#000; font-weight:600;
+    padding:7px 15px; border-radius:18px; font-size:12px; }
+  .quality { display:flex; gap:8px; font-size:11px; color:#9a9aa2; flex-wrap:wrap; }
+  .q { background:#222; padding:4px 9px; border-radius:6px; }
+  .q.sel { background:#333; color:#fff; border:1px solid #ff2d2d; }
+  .up-next { font-size:12px; color:#9a9aa2; padding: 4px 14px 8px; font-weight:600; }
+
+  .toast { position:absolute; bottom:64px; left:50%; transform:translateX(-50%);
+    background:rgba(0,200,80,.92); color:#fff; font-size:11px; padding:7px 14px;
+    border-radius:18px; font-weight:600; white-space:nowrap; }
+
+  .callouts { max-width:680px; margin-top:36px; }
+  .callouts h2 { font-size:18px; margin-bottom:14px; }
+  .co { display:flex; gap:12px; margin-bottom:13px; align-items:flex-start; }
+  .co .n { width:24px; height:24px; border-radius:50%; background:#ff2d2d; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+  .co .txt { font-size:13.5px; color:#c8c8d0; line-height:1.5; }
+  .co .txt b { color:#fff; }
+</style>
+</head>
+<body>
+  <h1>Vistream <span style="color:#ff2d2d">· Native</span></h1>
+  <div class="subtitle">No WebView. No YouTube player. No ads possible.<br>Streams the raw video directly — fast, private, with offline download.</div>
+
+  <div class="phones">
+
+    <!-- ============ HOME FEED ============ -->
+    <div>
+    <div class="phone">
+      <div class="statusbar"><span>2:51</span><span>📶 🔋85%</span></div>
+      <div class="appbar">
+        <div class="logo"><span class="dot"></span> Vistream</div>
+        <div class="appbar-icons"><span>🔍</span><span>⚙️</span></div>
+      </div>
+      <div class="chips">
+        <div class="chip active">All</div>
+        <div class="chip">Music</div>
+        <div class="chip">Gaming</div>
+        <div class="chip">News</div>
+        <div class="chip">Tech</div>
+      </div>
+      <div class="screen">
+        <div class="vcard">
+          <div class="thumb t1"><span class="dur">18:27</span></div>
+          <div class="vmeta"><div class="avatar"></div><div>
+            <div class="vtitle">المخبر الاقتصادي | هل تفجر الديون الأمريكية الأزمة؟</div>
+            <div class="vsub">AJ+ كبريت · 729K views · 11 days ago</div>
+          </div></div>
+        </div>
+        <div class="vcard">
+          <div class="thumb t2"><span class="dur">12:04</span></div>
+          <div class="vmeta"><div class="avatar"></div><div>
+            <div class="vtitle">How NewPipe Streams YouTube Without Ads</div>
+            <div class="vsub">TechExplained · 1.2M views · 3 days ago</div>
+          </div></div>
+        </div>
+        <div class="vcard">
+          <div class="thumb t3"><span class="dur">8:15</span></div>
+          <div class="vmeta"><div class="avatar"></div><div>
+            <div class="vtitle">Flutter video_player — full tutorial</div>
+            <div class="vsub">CodeWithFlutter · 340K views · 1 week ago</div>
+          </div></div>
+        </div>
+      </div>
+      <div class="bottomnav">
+        <div class="navitem active"><span class="ic">🏠</span>Home</div>
+        <div class="navitem"><span class="ic">🔍</span>Search</div>
+        <div class="navitem"><span class="ic">⬇️</span>Downloads</div>
+        <div class="navitem"><span class="ic">⚙️</span>Settings</div>
+      </div>
+    </div>
+    <div class="phone-label">HOME FEED</div>
+    </div>
+
+    <!-- ============ SEARCH ============ -->
+    <div>
+    <div class="phone">
+      <div class="statusbar"><span>2:51</span><span>📶 🔋85%</span></div>
+      <div class="appbar">
+        <div class="logo"><span class="dot"></span> Vistream</div>
+      </div>
+      <div class="searchbar"><span>🔍</span><span style="color:#fff">flutter tutorial</span></div>
+      <div class="screen">
+        <div class="vcard">
+          <div class="thumb t4"><span class="dur">24:30</span></div>
+          <div class="vmeta"><div class="avatar"></div><div>
+            <div class="vtitle">Flutter Crash Course 2024 <span class="badge-noads">NO ADS</span></div>
+            <div class="vsub">FlutterMastery · 2.1M views</div>
+          </div></div>
+        </div>
+        <div class="vcard">
+          <div class="thumb t1"><span class="dur">1:02:11</span></div>
+          <div class="vmeta"><div class="avatar"></div><div>
+            <div class="vtitle">Build a YouTube clone in Flutter</div>
+            <div class="vsub">DevDojo · 890K views</div>
+          </div></div>
+        </div>
+        <div class="vcard">
+          <div class="thumb t2"><span class="dur">15:48</span></div>
+          <div class="vmeta"><div class="avatar"></div><div>
+            <div class="vtitle">Riverpod State Management explained</div>
+            <div class="vsub">CodeWithAndrea · 510K views</div>
+          </div></div>
+        </div>
+      </div>
+      <div class="bottomnav">
+        <div class="navitem"><span class="ic">🏠</span>Home</div>
+        <div class="navitem active"><span class="ic">🔍</span>Search</div>
+        <div class="navitem"><span class="ic">⬇️</span>Downloads</div>
+        <div class="navitem"><span class="ic">⚙️</span>Settings</div>
+      </div>
+    </div>
+    <div class="phone-label">SEARCH</div>
+    </div>
+
+    <!-- ============ WATCH ============ -->
+    <div>
+    <div class="phone">
+      <div class="statusbar"><span>2:51</span><span>📶 🔋85%</span></div>
+      <div class="player">
+        <div class="playbtn">⏸</div>
+        <div class="controls">
+          <span>4:12</span>
+          <div class="bar"><div class="sb-marker"></div></div>
+          <span>18:27</span>
+          <span>⛶</span>
+        </div>
+      </div>
+      <div class="screen">
+        <div class="watch-info">
+          <div class="watch-title">المخبر الاقتصادي | هل تفجر الديون الأمريكية الأزمة المالية القادمة؟</div>
+          <div class="watch-stats">729K views · 11 days ago</div>
+          <div class="actions">
+            <div class="actbtn dl">⬇️ Download</div>
+            <div class="actbtn">👍 16K</div>
+            <div class="actbtn">↗ Share</div>
+            <div class="actbtn">🔖 Save</div>
+          </div>
+          <div class="channel-row">
+            <div class="avatar"></div>
+            <div><div style="font-size:13px;font-weight:600">AJ+ كبريت</div>
+              <div class="vsub">8.98M subscribers</div></div>
+            <div class="sub-btn">Subscribe</div>
+          </div>
+          <div class="quality">
+            <span style="color:#fff;font-weight:600">Quality:</span>
+            <span class="q">360p</span>
+            <span class="q">480p</span>
+            <span class="q sel">720p</span>
+            <span class="q">1080p</span>
+          </div>
+        </div>
+        <div class="up-next">UP NEXT</div>
+        <div class="vcard">
+          <div class="thumb t3"><span class="dur">9:41</span></div>
+          <div class="vmeta"><div class="avatar"></div><div>
+            <div class="vtitle">كيف تتحدى الصين أمريكا اقتصادياً</div>
+            <div class="vsub">المخبر الاقتصادي · 1.1M views</div>
+          </div></div>
+        </div>
+      </div>
+      <div class="toast">⏭ Skipped sponsor (28s)</div>
+    </div>
+    <div class="phone-label">WATCH — native player</div>
+    </div>
+
+  </div>
+
+  <div class="callouts">
+    <h2>What's different vs. the WebView</h2>
+    <div class="co"><div class="n">1</div><div class="txt"><b>The player is ours</b> — a native Flutter <code>video_player</code> showing the raw stream. YouTube's ad-serving player is never loaded, so <b>ads literally don't exist here</b>, and there's no anti-adblock to fight.</div></div>
+    <div class="co"><div class="n">2</div><div class="txt"><b>Home & Search are native lists</b> — data comes from <code>youtube_explode_dart</code> (no Google tracking, no cookies). Instant scrolling, no heavy web SPA.</div></div>
+    <div class="co"><div class="n">3</div><div class="txt"><b>Download button</b> on every video — since we hold the direct stream URL, saving for offline is a first-class feature.</div></div>
+    <div class="co"><div class="n">4</div><div class="txt"><b>SponsorBlock still works</b> — the green marker on the seek bar + auto-skip toast, driven by the same community API, but applied to OUR player's timeline.</div></div>
+    <div class="co"><div class="n">5</div><div class="txt"><b>Quality picker</b> — you choose the resolution directly (the extractor lists every available stream).</div></div>
+    <div class="co"><div class="n">6</div><div class="txt"><b>Trade-off:</b> no YouTube comments/community out of the box, and if YouTube changes its internals the <code>youtube_explode_dart</code> package needs an update — same model NewPipe/LibreTube rely on.</div></div>
+  </div>
+</body>
+</html>
