@@ -1,8 +1,48 @@
+<!--
+  ═══════════════════════════════════════════════════════════════════
+  FILE:     AndroidManifest.xml
+  PURPOSE:  Declares app permissions, activity configuration, and
+            system features to the Android OS.
+
+  Every Android app MUST have this file. It tells the OS:
+  - What permissions the app needs (internet, background services)
+  - What activities (screens) the app has
+  - How the activity should behave (PiP, orientation, etc.)
+  - What intents the app can handle (launcher icon, text processing)
+  ═══════════════════════════════════════════════════════════════════
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- INTERNET: Required for WebView to load any web content.
+         Without this, all network requests silently fail. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- FOREGROUND_SERVICE + MEDIA_PLAYBACK: Required for background audio.
+         Android kills background processes aggressively — a foreground service
+         with a notification keeps the app alive while playing audio.
+         FOREGROUND_SERVICE_MEDIA_PLAYBACK is the specific type for audio/video
+         (added in Android 14/API 34 for fine-grained permission control). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+
     <application
-        android:label="Sensei"
+        android:label="Vistream"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+
+        <!-- ACTIVITY ATTRIBUTES EXPLAINED:
+             - configChanges: tells Android NOT to recreate the activity when
+               orientation, keyboard, screen size, locale, etc. change. Flutter
+               handles these internally. Without this, the activity would restart
+               (and lose WebView state) every time the user rotates the phone.
+             - hardwareAccelerated: uses GPU for rendering. Essential for smooth
+               WebView scrolling and video playback.
+             - windowSoftInputMode="adjustResize": shrinks the app content when
+               the keyboard appears (vs adjustPan which scrolls). Better for
+               WebView text input fields.
+             - supportsPictureInPicture: REQUIRED for PiP to work. Without this,
+               enterPictureInPictureMode() throws an exception. Tells the OS our
+               activity supports the floating mini-player window. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -11,31 +51,33 @@
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
-            android:windowSoftInputMode="adjustResize">
-            <!-- Specifies an Android theme to apply to this Activity as soon as
-                 the Android process has started. This theme is visible to the user
-                 while the Flutter UI initializes. After that, this theme continues
-                 to determine the Window background behind the Flutter UI. -->
+            android:windowSoftInputMode="adjustResize"
+            android:supportsPictureInPicture="true">
+
             <meta-data
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+
+            <!-- This intent-filter makes the activity appear in the launcher
+                 (the app drawer). MAIN + LAUNCHER = "this is the app icon." -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Don't delete the meta-data below.
-             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+
+        <!-- flutterEmbedding v2: uses the modern Flutter embedding API.
+             v1 is deprecated. This affects how Flutter's engine connects
+             to the Android activity. -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
-    <!-- Required to query activities that can process text, see:
-         https://developer.android.com/training/package-visibility and
-         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
 
-         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <!-- queries: declares what intents this app might ask the system about.
+         Required since Android 11 (API 30) for "package visibility" rules.
+         PROCESS_TEXT lets the app interact with text selection on other apps. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>

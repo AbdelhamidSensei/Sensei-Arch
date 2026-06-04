@@ -1,103 +1,74 @@
 // ═══════════════════════════════════════════════════════════════════
 // FILE:     router.dart
-// LAYER:    app (navigation configuration)
-// PURPOSE:  Defines all routes in the app using GoRouter.
+// LAYER:    app
+// PURPOSE:  Configures GoRouter — the app's declarative navigation system.
 //
-// PLAIN ENGLISH:
-//   The navigation "map" of the app. Defines every screen and its URL path.
-//   Flow: Splash ('/') → Sign In ('/sign-in') → Home ('/home')
-//   The users feature is accessible from '/users' (for demo/reference).
+// WHAT IS GoRouter?
+//   GoRouter is Flutter's recommended routing package. Instead of
+//   Navigator.push() with MaterialPageRoute, you define routes as a
+//   list of URL paths ('/browser', '/settings') and GoRouter handles
+//   the mapping from URL to widget. Benefits:
+//   - URL-based navigation (like web apps — works with deep links)
+//   - Declarative route definitions (all routes in one place)
+//   - Type-safe navigation with named routes
+//   - Easy to add guards, redirects, nested navigation later
 //
-// WHO CREATES ME:
-//   The `routerProvider` — accessed by MaterialApp.router in app.dart.
+// WHY A RIVERPOD Provider?
+//   Wrapping GoRouter in a Provider<GoRouter> lets other Riverpod
+//   consumers (like VistreamApp) access it via ref.watch(). This also
+//   means we could later inject route guards that depend on other
+//   providers (e.g., redirect to login if not authenticated).
 //
-// WHO USES ME:
-//   MaterialApp.router uses this for all navigation.
-//   Screens call `context.go('/path')` to navigate.
+// ROUTE STRUCTURE:
+//   /          → HomeScreen (platform tiles)
+//   /browser   → BrowserScreen (receives URL via `extra`)
+//   /settings  → SettingsScreen (privacy toggles)
 //
-// WHAT I TALK TO:
-//   Screen widgets (as route destinations).
+// WHO USES ME: VistreamApp (app.dart) passes this to MaterialApp.router.
 // ═══════════════════════════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:sensei/core/navigation/page_transitions.dart';
-import 'package:sensei/features/auth/presentation/sign_in_screen.dart';
-import 'package:sensei/features/home/presentation/home_screen.dart';
-import 'package:sensei/features/splash/presentation/splash_screen.dart';
-import 'package:sensei/features/users/presentation/detail/user_detail_screen.dart';
-import 'package:sensei/features/users/presentation/list/users_list_screen.dart';
+import 'package:vistream/features/browser/presentation/browser_screen.dart';
+import 'package:vistream/features/home/presentation/home_screen.dart';
+import 'package:vistream/features/settings/presentation/settings_screen.dart';
 
-/// Riverpod provider for the app's [GoRouter] instance.
+/// App-wide router configuration, provided via Riverpod.
 ///
-/// PLAIN ENGLISH: the navigation system. Splash checks auth state,
-/// then routes to either sign-in or home.
-///
-/// Each route uses [PageTransitions] for screen-to-screen animations.
-/// Replace `pageBuilder` with `builder` to remove the transition,
-/// or swap to a different PageTransitions method to change the effect.
+/// `Provider<GoRouter>` (not StateProvider) because the router is created once
+/// and never changes. Provider is for read-only values; StateProvider is
+/// for mutable state.
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
-    // App starts at the splash screen.
+    /// The first screen the user sees when the app launches.
     initialLocation: '/',
     routes: [
-      // ─── Splash (no transition — it's the entry point) ──────
       GoRoute(
         path: '/',
-        name: 'splash',
-        pageBuilder: (context, state) => PageTransitions.none(
-          key: state.pageKey,
-          child: const SplashScreen(),
-        ),
-      ),
-
-      // ─── Auth (fade in — feels like a fresh start) ──────────
-      GoRoute(
-        path: '/sign-in',
-        name: 'signIn',
-        pageBuilder: (context, state) => PageTransitions.fade(
-          key: state.pageKey,
-          child: const SignInScreen(),
-        ),
-      ),
-
-      // ─── Home (fade-through — Material 3 top-level swap) ────
-      GoRoute(
-        path: '/home',
         name: 'home',
-        pageBuilder: (context, state) => PageTransitions.fadeThrough(
-          key: state.pageKey,
-          child: const HomeScreen(),
-        ),
+        builder: (context, state) => const HomeScreen(),
       ),
-
-      // ─── Users (slide — RTL/LTR aware, like fragment transactions) ─
       GoRoute(
-        path: '/users',
-        name: 'usersList',
-        pageBuilder: (context, state) => PageTransitions.slide(
-          key: state.pageKey,
-          child: const UsersListScreen(),
-        ),
-        routes: [
-          // Detail slides up + fades (modal style)
-          GoRoute(
-            path: ':id',
-            name: 'userDetail',
-            pageBuilder: (context, state) {
-              final userId = int.parse(state.pathParameters['id']!);
-              return PageTransitions.slideUpFade(
-                key: state.pageKey,
-                child: UserDetailScreen(userId: userId),
-              );
-            },
-          ),
-        ],
+        path: '/browser',
+        name: 'browser',
+        builder: (context, state) {
+          // state.extra carries the URL passed from HomeScreen via
+          // context.push('/browser', extra: 'https://m.youtube.com').
+          // We cast to String and provide a fallback in case extra is null.
+          final url = state.extra as String? ?? 'https://m.youtube.com';
+          return BrowserScreen(initialUrl: url);
+        },
+      ),
+      GoRoute(
+        path: '/settings',
+        name: 'settings',
+        builder: (context, state) => const SettingsScreen(),
       ),
     ],
-    // Fallback for unknown routes.
+    /// Shown if someone navigates to an undefined route.
+    /// In production, you'd redirect to home instead.
     errorBuilder: (context, state) => Scaffold(
       body: Center(
         child: Text('Route not found: ${state.uri}'),

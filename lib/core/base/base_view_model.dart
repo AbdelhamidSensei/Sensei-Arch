@@ -21,8 +21,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:sensei/core/base/ui_event.dart';
-import 'package:sensei/core/logger/app_logger.dart';
+import 'package:vistream/core/logger/app_logger.dart';
 
 // ┌─ WHY ViewModel/StateNotifier EXISTS ─────────────────────────
 // │ The Screen (Widget) should only know how to DRAW pixels.
@@ -67,25 +66,5 @@ abstract class BaseViewModel<S> extends StateNotifier<S> {
     logger.d('$message → ${newState.runtimeType}',
         viewModel: runtimeType.toString());
     state = newState;
-  }
-}
-
-/// A simple StateNotifier that holds a single [UiEvent] value.
-///
-/// PLAIN ENGLISH: a mailbox for one-shot events. The ViewModel puts
-/// an event in; the Screen picks it up via `ref.listen` and clears it.
-///
-/// Called by: ViewModels post events; Screens listen.
-class UiEventNotifier extends StateNotifier<UiEvent?> {
-  UiEventNotifier() : super(null);
-
-  /// Posts a new event for the UI to consume.
-  void post(UiEvent event) {
-    state = event;
-  }
-
-  /// Clears the event after the UI has consumed it.
-  void clear() {
-    state = null;
   }
 }

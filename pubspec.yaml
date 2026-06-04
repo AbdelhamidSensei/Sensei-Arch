@@ -1,5 +1,5 @@
-name: sensei
-description: "Sensei — My first Flutter MVVM + Clean Architecture reference project."
+name: vistream
+description: "Vistream — Privacy-focused video browser with ad blocking"
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -15,22 +15,11 @@ dependencies:
   # State management + Dependency Injection
   flutter_riverpod: ^2.6.1
 
-  # Network
-  dio: ^5.7.0
-
-  # Serialization / Immutability
-  freezed_annotation: ^2.4.4
-  json_annotation: ^4.9.0
-
-  # Local Database
-  drift: ^2.22.1
-  sqlite3_flutter_libs: ^0.5.28
+  # WebView for video browsing
+  flutter_inappwebview: ^6.0.0
 
   # Preferences (non-secret)
   shared_preferences: ^2.3.4
-
-  # Secure storage (tokens)
-  flutter_secure_storage: ^9.2.4
 
   # Navigation
   go_router: ^14.8.1
@@ -43,12 +32,6 @@ dev_dependencies:
     sdk: flutter
 
   flutter_lints: ^6.0.0
-
-  # Code generation
-  build_runner: ^2.4.14
-  freezed: ^2.5.7
-  json_serializable: ^6.9.0
-  drift_dev: ^2.22.1
 
   # Testing
   mocktail: ^1.0.4

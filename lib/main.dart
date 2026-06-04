@@ -1,50 +1,66 @@
 // ═══════════════════════════════════════════════════════════════════
 // FILE:     main.dart
-// LAYER:    app (entry point)
-// PURPOSE:  The very first file Dart executes. Sets up Riverpod and
-//           launches the app.
+// LAYER:    entry point
+// PURPOSE:  The app's entry point. Initializes Flutter, loads saved
+//           settings, configures Riverpod, and launches the root widget.
 //
-// PLAIN ENGLISH:
-//   This is line one of your Flutter app. `main()` is like Java/Kotlin's
-//   `fun main()`. It wraps the entire widget tree in a `ProviderScope`
-//   (which activates Riverpod's dependency injection) and then asks
-//   Flutter to render our root widget (SenseiApp).
+// KEY CONCEPTS:
 //
-// WHO CREATES ME:
-//   Nobody — the Dart VM calls `main()` when the app starts.
+// 1. async main():
+//    Dart's main() can be async, which lets us use `await` before
+//    runApp(). We need this to load settings from SharedPreferences
+//    (disk I/O) before the first frame renders. Without async, the
+//    app would briefly show default settings then flash to saved ones.
 //
-// WHO USES ME:
-//   The Dart runtime, at app launch.
+// 2. WidgetsFlutterBinding.ensureInitialized():
+//    MUST be called before any plugin interaction (SharedPreferences,
+//    MethodChannel, etc.) if main() is async. It initializes the
+//    binding between Flutter's engine and the framework. Without it,
+//    plugin calls crash with "Binding has not yet been initialized."
 //
-// WHAT I TALK TO:
-//   Flutter engine (via runApp) and Riverpod (via ProviderScope).
+// 3. ProviderScope (from Riverpod):
+//    The root of all Riverpod state. Every provider in the app lives
+//    inside this scope. You MUST wrap your app in ProviderScope for
+//    any Riverpod provider to work.
 //
-// FULL DATA FLOW:
-//   OS → Dart VM → main() → ProviderScope → SenseiApp → Router → Screen
+// 4. ProviderScope overrides:
+//    By default, privacySettingsProvider returns `const PrivacySettings()`
+//    (all defaults). The override replaces that initial value with the
+//    settings we loaded from disk. This way, the very first build()
+//    already has the user's saved preferences — no loading state needed.
+//
+//    This is a common Riverpod pattern for "async initialization":
+//    load the data BEFORE runApp(), then inject it via overrides.
 // ═══════════════════════════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:sensei/app/app.dart';
+import 'package:vistream/app/app.dart';
+import 'package:vistream/core/privacy/privacy_manager.dart';
+import 'package:vistream/features/browser/di/browser_providers.dart';
 
-/// The application entry point.
-///
-/// PLAIN ENGLISH: where everything begins. Three lines that boot the app:
-/// 1. Ensure Flutter is initialized (needed for plugins).
-/// 2. Wrap everything in ProviderScope (enables Riverpod DI).
-/// 3. Run the root widget.
-void main() {
-  // Ensures Flutter's binding is ready before we do anything else.
-  // Required if you call any Flutter API before runApp (like loading prefs).
+void main() async {
+  // Required before using any plugins in an async main().
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 'runApp' tells Flutter "here's the root widget — draw it on screen."
-  // 'ProviderScope' is Riverpod's container — it stores all provider state.
-  // Without it, ref.watch/ref.read would crash because there's no container.
+  // Load user's saved settings from SharedPreferences BEFORE building
+  // the widget tree. This avoids a flash of default values.
+  final savedSettings = await PrivacyManager.load();
+
   runApp(
-    const ProviderScope(
-      child: SenseiApp(),
+    // ProviderScope is the "container" for all Riverpod providers.
+    // Without it, ref.watch() and ref.read() would have no place to
+    // store state.
+    ProviderScope(
+      overrides: [
+        // Override the default PrivacySettings with the saved ones.
+        // overrideWith() replaces the provider's create function,
+        // so the first time any widget reads this provider, it gets
+        // the saved settings instead of the defaults.
+        privacySettingsProvider.overrideWith((ref) => savedSettings),
+      ],
+      child: const VistreamApp(),
     ),
   );
 }

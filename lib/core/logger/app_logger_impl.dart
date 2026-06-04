@@ -11,10 +11,10 @@
 //   - The message
 //
 //   Example output:
-//   D/SenseiLogger: [UsersListScreen][UsersListViewModel]: Loading users
-//   I/SenseiLogger: [GetUsersUseCase 🎲]: Invoked
-//   D/SenseiLogger: [UsersRepositoryImpl 📦]: Cache hit (10 users)
-//   E/SenseiLogger: [UsersApi 🌐]: HttpException: 500
+//   D/VistreamLogger: [UsersListScreen][UsersListViewModel]: Loading users
+//   I/VistreamLogger: [GetUsersUseCase 🎲]: Invoked
+//   D/VistreamLogger: [UsersRepositoryImpl 📦]: Cache hit (10 users)
+//   E/VistreamLogger: [UsersApi 🌐]: HttpException: 500
 //
 //   In release mode, verbose/debug/info are silenced, and sensitive
 //   data (emails, tokens) is masked automatically.
@@ -36,7 +36,7 @@ import 'app_logger.dart';
 import 'log_level.dart';
 
 /// The default tag shown in the console (like Android's Log tag).
-const String _kLogTag = 'SenseiLogger';
+const String _kLogTag = 'VistreamLogger';
 
 /// Concrete logger with rich caller context in every log line.
 ///
@@ -273,7 +273,7 @@ class AppLoggerImpl implements AppLogger {
     // Mask sensitive data in release mode.
     final safeMessage = kReleaseMode ? _maskSensitive(message) : message;
 
-    // Format: D/SenseiLogger: [UsersListViewModel 🧠]: message
+    // Format: D/VistreamLogger: [UsersListViewModel 🧠]: message
     final buffer = StringBuffer('$levelChar/$_kLogTag: $caller: $safeMessage');
 
     if (error != null) {

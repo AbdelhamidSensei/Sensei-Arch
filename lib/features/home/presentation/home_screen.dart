@@ -1,175 +1,253 @@
 // ═══════════════════════════════════════════════════════════════════
 // FILE:     home_screen.dart
-// LAYER:    presentation
-// PURPOSE:  The main home screen after authentication — simple text + counter.
+// LAYER:    features / home / presentation
+// PURPOSE:  The app's landing screen — shows platform tiles (YouTube,
+//           YouTube Music, Custom URL) that launch the browser.
 //
-// PLAIN ENGLISH:
-//   This is the "logged in" landing page. Shows "Home" text in the center
-//   and a counter (to demonstrate state). Also has a logout button that
-//   clears the token and returns to sign-in. Use this as a template
-//   for your real home screen.
+// NAVIGATION PATTERN — GoRouter extra params:
+//   When the user taps a tile, we navigate with:
+//     context.push('/browser', extra: 'https://m.youtube.com')
 //
-// WHO CREATES ME:
-//   GoRouter (route '/home').
+//   The `extra` parameter lets us pass arbitrary data to the destination
+//   route WITHOUT putting it in the URL. This is cleaner than URL query
+//   params for complex data. The receiving route (see router.dart) reads
+//   it with `state.extra as String`.
 //
-// WHO USES ME:
-//   User sees this after signing in successfully.
+//   NOTE: `extra` is NOT preserved across browser refresh on web or
+//   deep links. For this app (mobile-only), that's fine.
 //
-// WHAT I TALK TO:
-//   SecureTokenStore (for logout), GoRouter (navigation), AppLogger.
+// WIDGET COMPOSITION:
+//   _PlatformTile is a private widget (prefixed with _) that encapsulates
+//   the tile's visual design. Making it a separate widget keeps HomeScreen's
+//   build() method clean and makes each tile reusable. The underscore means
+//   it's only visible within this file.
+//
+// WHO CREATES ME: GoRouter's '/' route (see router.dart).
 // ═══════════════════════════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:sensei/core/di/core_providers.dart';
-
-/// The main home screen — simple text + counter demo.
+/// Home screen with platform tiles for launching video browsers.
 ///
-/// PLAIN ENGLISH: the landing page after login. Shows "Home" and
-/// a counter to demonstrate stateful interaction. The logout button
-/// clears the token and navigates back to sign-in.
-///
-/// Called by: GoRouter (route '/home').
-/// Calls: SecureTokenStore (logout), GoRouter, AppLogger.
-class HomeScreen extends ConsumerStatefulWidget {
+/// This is a plain StatelessWidget (no state, no Riverpod) because it
+/// only displays static tiles and navigates on tap — no reactive data needed.
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
-  ConsumerState<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      _counter++;
-    });
-    final logger = ref.read(appLoggerProvider);
-    logger.d('Counter incremented to $_counter', screen: 'HomeScreen');
-  }
-
-  Future<void> _onLogoutPressed() async {
-    final logger = ref.read(appLoggerProvider);
-    final tokenStore = ref.read(secureTokenStoreProvider);
-
-    logger.i('Logout pressed', screen: 'HomeScreen');
-    await tokenStore.clear();
-
-    if (!mounted) return;
-    context.go('/sign-in');
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Home'),
+        title: const Text('Vistream'),
         centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
-            onPressed: _onLogoutPressed,
+            icon: const Icon(Icons.settings),
+            tooltip: 'Settings',
+            // context.push() is GoRouter's navigation method.
+            // push() adds to the stack (user can go back), vs go() which replaces.
+            onPressed: () => context.push('/settings'),
           ),
         ],
       ),
-      drawer: Drawer(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            DrawerHeader(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor: Theme.of(context).colorScheme.onPrimary,
-                    child: Icon(
-                      Icons.architecture,
-                      size: 30,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Sensei Arch',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: Theme.of(context).colorScheme.onPrimary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  Text(
-                    'Clean Architecture Template',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onPrimary.withValues(alpha: 0.8),
-                        ),
-                  ),
-                ],
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.home),
-              title: const Text('Home'),
-              selected: true,
-              onTap: () => Navigator.pop(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.people),
-              title: const Text('Users'),
-              onTap: () {
-                Navigator.pop(context);
-                context.go('/users');
-              },
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('Logout'),
-              onTap: () {
-                Navigator.pop(context);
-                _onLogoutPressed();
-              },
-            ),
-          ],
-        ),
-      ),
-      body: Center(
+      body: Padding(
+        padding: const EdgeInsets.all(16),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // ── Header ──
             Text(
-              'Home',
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+              'Browse Privately',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 4),
             Text(
-              'Counter: $_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+              'Ad-free, tracker-free video browsing',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
+
+            // ── Platform Tiles ──
             Text(
-              'You are authenticated!',
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+              'Platforms',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Each tile passes a different URL via GoRouter's `extra` parameter.
+            // The BrowserScreen receives this URL as widget.initialUrl.
+            // We use m.youtube.com (mobile site) because it works better in
+            // a mobile WebView than the desktop site.
+            _PlatformTile(
+              icon: Icons.play_circle_filled,
+              name: 'YouTube',
+              subtitle: 'Videos, Shorts, Music',
+              color: Colors.red,
+              onTap: () => context.push(
+                '/browser',
+                extra: 'https://m.youtube.com',
+              ),
+            ),
+            const SizedBox(height: 12),
+            _PlatformTile(
+              icon: Icons.music_note,
+              name: 'YouTube Music',
+              subtitle: 'Ad-free music streaming',
+              color: Colors.redAccent,
+              onTap: () => context.push(
+                '/browser',
+                extra: 'https://music.youtube.com',
+              ),
+            ),
+            const SizedBox(height: 12),
+            _PlatformTile(
+              icon: Icons.language,
+              name: 'Custom URL',
+              subtitle: 'Enter any video site',
+              color: theme.colorScheme.primary,
+              onTap: () => _showUrlDialog(context),
             ),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+
+  void _showUrlDialog(BuildContext context) {
+    final controller = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Enter URL'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            hintText: 'https://example.com',
+            prefixIcon: Icon(Icons.link),
+          ),
+          onSubmitted: (value) {
+            Navigator.pop(ctx);
+            _navigateToUrl(context, value);
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _navigateToUrl(context, controller.text);
+            },
+            child: const Text('Go'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _navigateToUrl(BuildContext context, String url) {
+    var formatted = url.trim();
+    if (formatted.isEmpty) return;
+    if (!formatted.startsWith('http')) {
+      formatted = 'https://$formatted';
+    }
+    context.push('/browser', extra: formatted);
+  }
+}
+
+/// A private helper widget for the platform selection tiles.
+///
+/// The underscore prefix (_PlatformTile) makes this class file-private
+/// in Dart — it can only be used within home_screen.dart. This is good
+/// practice for widgets that are only relevant to one screen.
+///
+/// VoidCallback is a Dart typedef for `void Function()` — a function
+/// that takes no arguments and returns nothing. Perfect for onTap handlers.
+class _PlatformTile extends StatelessWidget {
+  const _PlatformTile({
+    required this.icon,
+    required this.name,
+    required this.subtitle,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String name;
+  final String subtitle;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant,
+          width: 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: color.withAlpha(30),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 28),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios,
+                size: 16,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
