@@ -491,46 +491,77 @@ class AdJsInjector {
 
   /// Enables background audio playback by preventing YouTube from
   /// detecting that the page is hidden/backgrounded.
+  // Installed ONCE at document start, but stays DORMANT until activated.
+  //
+  // CRITICAL PERF NOTE: The old version permanently faked document.hidden =
+  // false and blocked visibilitychange ALWAYS — even in the foreground. That
+  // interfered with YouTube's SPA video-switch teardown: when you tapped a new
+  // video, the old player wasn't cleanly released, so the previous audio kept
+  // playing for ~4s and stalled the new video's start (visible in logcat as a
+  // long idle gap before the real audio stream opened).
+  //
+  // This version is flag-gated: in the foreground (__vistream_bg_active =
+  // false) the real visibility values pass through unchanged and YouTube
+  // behaves normally — fast video switching. Only when the app is actually
+  // backgrounded (Flutter sets the flag) do we fake visibility + keep playing.
   static const String backgroundPlaybackScript = r'''
 (function() {
   'use strict';
 
-  if (window.__vistream_bg) return;
-  window.__vistream_bg = true;
+  if (window.__vistream_bg_installed) return;
+  window.__vistream_bg_installed = true;
+  window.__vistream_bg_active = false; // dormant by default
 
-  // Override Page Visibility API — YouTube uses this to pause when backgrounded
-  Object.defineProperty(document, 'hidden', {
-    get: function() { return false; },
-    configurable: true,
-  });
+  // Capture the browser's REAL visibility getters to fall back to when not
+  // backgrounded.
+  const proto = Document.prototype;
+  const hiddenDesc = Object.getOwnPropertyDescriptor(proto, 'hidden');
+  const visDesc = Object.getOwnPropertyDescriptor(proto, 'visibilityState');
 
-  Object.defineProperty(document, 'visibilityState', {
-    get: function() { return 'visible'; },
-    configurable: true,
-  });
+  if (hiddenDesc && hiddenDesc.get) {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: function() {
+        return window.__vistream_bg_active ? false : hiddenDesc.get.call(this);
+      },
+    });
+  }
+  if (visDesc && visDesc.get) {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: function() {
+        return window.__vistream_bg_active ? 'visible' : visDesc.get.call(this);
+      },
+    });
+  }
 
-  Object.defineProperty(document, 'webkitHidden', {
-    get: function() { return false; },
-    configurable: true,
-  });
-
-  // Block visibilitychange event — YouTube listens to this to pause video
+  // Block visibilitychange ONLY while backgrounded (foreground SPA untouched).
   document.addEventListener('visibilitychange', function(e) {
-    e.stopImmediatePropagation();
+    if (window.__vistream_bg_active) e.stopImmediatePropagation();
   }, true);
 
-  // Block blur on window — YouTube Music uses this to pause
+  // Block window blur ONLY while backgrounded (YouTube Music pauses on blur).
   window.addEventListener('blur', function(e) {
-    e.stopImmediatePropagation();
+    if (window.__vistream_bg_active) e.stopImmediatePropagation();
   }, true);
 
-  // NOTE: Do NOT override IntersectionObserver — YouTube uses it for
-  // lazy loading feed items and virtual scrolling. Overriding it causes
-  // infinite re-render loops and page flashing.
+  // If the video pauses while backgrounded, resume it.
+  document.addEventListener('pause', function(e) {
+    if (window.__vistream_bg_active && e.target &&
+        e.target.tagName === 'VIDEO') {
+      e.target.play().catch(function() {});
+    }
+  }, true);
 
-  console.log('[Vistream] Background playback enabled');
+  console.log('[Vistream] Background playback installed (dormant)');
 })();
 ''';
+
+  /// Toggles the background-active flag. Called by Flutter on lifecycle change.
+  /// [active] = true when minimized, false when foregrounded.
+  static String setBackgroundActiveJs(bool active) =>
+      'window.__vistream_bg_active = $active;'
+      '${active ? "document.querySelector('video')?.play().catch(function(){});" : ""}';
 
   /// Tracker-blocking script that neuters common tracking APIs.
   static const String trackerBlockScript = r'''

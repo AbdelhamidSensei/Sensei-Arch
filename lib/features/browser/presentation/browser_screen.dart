@@ -133,18 +133,22 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen>
       // Make video fill the entire viewport for PiP
       _controller?.evaluateJavascript(source: _pipEnterJs);
 
+      // ACTIVATE the background-playback override (it's installed but dormant).
+      // This flips the flag so visibility-faking + keep-playing kick in.
       if (settings.backgroundPlayback) {
         _controller?.evaluateJavascript(
-          source: AdJsInjector.backgroundPlaybackScript,
-        );
-        _controller?.evaluateJavascript(
-          source: r"document.querySelector('video')?.play();",
+          source: AdJsInjector.setBackgroundActiveJs(true),
         );
       }
     } else if (state == AppLifecycleState.resumed) {
       _isInPiP = false;
       // Restore normal YouTube layout
       _controller?.evaluateJavascript(source: _pipExitJs);
+      // DEACTIVATE the background override so the foreground SPA behaves
+      // normally (fast video switching, clean player teardown).
+      _controller?.evaluateJavascript(
+        source: AdJsInjector.setBackgroundActiveJs(false),
+      );
       if (mounted) setState(() {});
     }
   }
@@ -252,11 +256,9 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen>
         source: AdJsInjector.trackerBlockScript,
       );
     }
-    if (settings.backgroundPlayback) {
-      await controller.evaluateJavascript(
-        source: AdJsInjector.backgroundPlaybackScript,
-      );
-    }
+    // NOTE: backgroundPlaybackScript is NOT re-injected here. It's installed
+    // once at document start (and stays dormant). Re-running it every page
+    // load was wasteful; the install guard would no-op it anyway.
     if (settings.sponsorBlock && _currentVideoId != null) {
       await controller.evaluateJavascript(
         source: AdJsInjector.sponsorBlockScript(_currentVideoId!),
@@ -324,27 +326,42 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen>
               disableContextMenu: false,
               supportMultipleWindows: false,
               hardwareAcceleration: true,
+              // ── Performance tuning ──
+              // Use the HTTP cache normally so YouTube's JS/CSS bundles aren't
+              // re-downloaded on every load (huge speedup on repeat visits).
+              cacheMode: CacheMode.LOAD_DEFAULT,
+              // Keep painting the WebView even when partly offscreen — avoids
+              // blank frames during the video transition.
+              offscreenPreRaster: true,
             ),
             // initialUserScripts run at DOCUMENT_START — before any page
             // JavaScript executes. This is critical for the early block script
             // because it must monkey-patch fetch/XHR before YouTube's code
             // makes its first API call. UnmodifiableListView is required
             // by the plugin's API (it won't accept a regular List).
+            // forMainFrameOnly: true is a PERF fix. Without it, these scripts
+            // were injected into EVERY frame — including YouTube's tracking/ad
+            // iframes — so the early intercept ran twice (seen as two "Early
+            // intercept loaded" logs). The ad data only flows through the main
+            // frame's player API, so the main frame is all we need.
             initialUserScripts: UnmodifiableListView([
               if (settings.blockAds)
                 UserScript(
                   source: AdJsInjector.earlyBlockScript,
                   injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  forMainFrameOnly: true,
                 ),
               if (settings.backgroundPlayback)
                 UserScript(
                   source: AdJsInjector.backgroundPlaybackScript,
                   injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  forMainFrameOnly: true,
                 ),
               if (settings.blockTrackers)
                 UserScript(
                   source: AdJsInjector.trackerBlockScript,
                   injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  forMainFrameOnly: true,
                 ),
             ]),
             onWebViewCreated: (controller) {
