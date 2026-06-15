@@ -21,45 +21,93 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
+  void _submit() {
+    final q = _controller.text.trim();
+    if (q.isEmpty) return;
+    ref.read(searchViewModelProvider.notifier).search(q);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(searchViewModelProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
     return Scaffold(
-      appBar: AppBar(
-        title: TextField(
-          controller: _controller,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
-            hintText: 'Search videos…',
-            border: InputBorder.none,
-          ),
-          onSubmitted: (q) =>
-              ref.read(searchViewModelProvider.notifier).search(q),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () => ref
-                .read(searchViewModelProvider.notifier)
-                .search(_controller.text),
-          ),
-        ],
-      ),
-      body: switch (state) {
-        ResourceLoading() => const Center(child: CircularProgressIndicator()),
-        ResourceError(:final message) => Center(child: Text(message)),
-        ResourceData(:final data) when data.isEmpty =>
-          const Center(child: Text('Type a query and hit search')),
-        ResourceData(:final data) => ListView.builder(
-            padding: const EdgeInsets.only(top: 8),
-            itemCount: data.length,
-            itemBuilder: (_, i) => VideoCard(
-              video: data[i],
-              onTap: () => context.push('/watch/${data[i].id}'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: () => Navigator.maybePop(context),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      autofocus: true,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _submit(),
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: 'Search videos…',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _controller.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () {
+                                  _controller.clear();
+                                  setState(() {});
+                                },
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-      },
+            Expanded(
+              child: switch (state) {
+                ResourceLoading() =>
+                  const Center(child: CircularProgressIndicator()),
+                ResourceError(:final message) =>
+                  Center(child: Text(message)),
+                ResourceData(:final data) when data.isEmpty => Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.search_rounded,
+                            size: 64,
+                            color: scheme.onSurfaceVariant
+                                .withValues(alpha: 0.5)),
+                        const SizedBox(height: 12),
+                        Text('Search for any video',
+                            style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text('Type a query and hit enter',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            )),
+                      ],
+                    ),
+                  ),
+                ResourceData(:final data) => ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: data.length,
+                    itemBuilder: (_, i) => VideoCard(
+                      video: data[i],
+                      onTap: () => context.push('/watch/${data[i].id}'),
+                    ),
+                  ),
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

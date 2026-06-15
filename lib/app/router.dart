@@ -31,9 +31,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:vistream/features/browser/presentation/browser_screen.dart';
+import 'package:vistream/features/feed/presentation/feed_screen.dart';
 import 'package:vistream/features/home/presentation/home_screen.dart';
+import 'package:vistream/features/search/presentation/search_screen.dart';
 import 'package:vistream/features/settings/presentation/settings_screen.dart';
+import 'package:vistream/features/watch/presentation/watch_screen.dart';
 
 /// App-wide router configuration, provided via Riverpod.
 ///
@@ -51,15 +53,22 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const HomeScreen(),
       ),
       GoRoute(
-        path: '/browser',
-        name: 'browser',
+        path: '/watch/:id',
+        name: 'watch',
         builder: (context, state) {
-          // state.extra carries the URL passed from HomeScreen via
-          // context.push('/browser', extra: 'https://m.youtube.com').
-          // We cast to String and provide a fallback in case extra is null.
-          final url = state.extra as String? ?? 'https://m.youtube.com';
-          return BrowserScreen(initialUrl: url);
+          final id = state.pathParameters['id']!;
+          return WatchScreen(videoId: id);
         },
+      ),
+      GoRoute(
+        path: '/feed',
+        name: 'feed',
+        builder: (context, state) => const FeedScreen(),
+      ),
+      GoRoute(
+        path: '/search',
+        name: 'search',
+        builder: (context, state) => const SearchScreen(),
       ),
       GoRoute(
         path: '/settings',

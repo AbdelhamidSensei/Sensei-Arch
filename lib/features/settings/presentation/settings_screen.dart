@@ -18,42 +18,139 @@ class SettingsScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings'), centerTitle: true),
+      appBar: AppBar(title: const Text('Settings')),
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          ListTile(
-            title: const Text('Default quality'),
-            subtitle: Text('${s.preferredHeight}p'),
-            trailing: DropdownButton<int>(
+          _SectionHeader(title: 'Playback'),
+          _SettingsCard(children: [
+            _QualityTile(
               value: s.preferredHeight,
-              items: const [
-                DropdownMenuItem(value: 360, child: Text('360p')),
-                DropdownMenuItem(value: 480, child: Text('480p')),
-                DropdownMenuItem(value: 720, child: Text('720p')),
-                DropdownMenuItem(value: 1080, child: Text('1080p')),
-              ],
-              onChanged: (v) =>
-                  v == null ? null : update(s.copyWith(preferredHeight: v)),
+              onChanged: (v) => update(s.copyWith(preferredHeight: v)),
             ),
-          ),
-          SwitchListTile(
-            title: const Text('SponsorBlock'),
-            subtitle: const Text('Auto-skip sponsor segments'),
-            value: s.sponsorBlock,
-            onChanged: (v) => update(s.copyWith(sponsorBlock: v)),
-          ),
-          SwitchListTile(
-            title: const Text('Background audio'),
-            subtitle: const Text('Keep playing when minimized'),
-            value: s.backgroundAudio,
-            onChanged: (v) => update(s.copyWith(backgroundAudio: v)),
-          ),
-          const Divider(),
-          const ListTile(
-            title: Text('Vistream'),
-            subtitle: Text('v2.0.0 — native extraction · no ads · no tracking'),
-          ),
+            const _DividerLine(),
+            SwitchListTile(
+              secondary: const Icon(Icons.headphones_rounded),
+              title: const Text('Background audio'),
+              subtitle: const Text('Keep playing when minimized'),
+              value: s.backgroundAudio,
+              onChanged: (v) => update(s.copyWith(backgroundAudio: v)),
+            ),
+          ]),
+          const SizedBox(height: 20),
+          _SectionHeader(title: 'Privacy'),
+          _SettingsCard(children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.fast_forward_rounded),
+              title: const Text('SponsorBlock'),
+              subtitle: const Text('Auto-skip sponsor segments'),
+              value: s.sponsorBlock,
+              onChanged: (v) => update(s.copyWith(sponsorBlock: v)),
+            ),
+          ]),
+          const SizedBox(height: 20),
+          _SectionHeader(title: 'About'),
+          _SettingsCard(children: [
+            ListTile(
+              leading: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFF1744), Color(0xFFD500F9)],
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.play_arrow_rounded,
+                    color: Colors.white, size: 22),
+              ),
+              title: const Text('Vistream'),
+              subtitle: const Text(
+                  'v2.0.0 · native extraction · no ads · no tracking'),
+            ),
+          ]),
         ],
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title});
+  final String title;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+      child: Text(
+        title.toUpperCase(),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.3),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: children),
+    );
+  }
+}
+
+class _DividerLine extends StatelessWidget {
+  const _DividerLine();
+  @override
+  Widget build(BuildContext context) => Divider(
+        height: 0.6,
+        color: Theme.of(context)
+            .colorScheme
+            .outlineVariant
+            .withValues(alpha: 0.3),
+      );
+}
+
+class _QualityTile extends StatelessWidget {
+  const _QualityTile({required this.value, required this.onChanged});
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const options = [360, 480, 720, 1080];
+    return ListTile(
+      leading: const Icon(Icons.high_quality_rounded),
+      title: const Text('Default quality'),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(
+          spacing: 8,
+          children: [
+            for (final o in options)
+              ChoiceChip(
+                label: Text('${o}p'),
+                selected: value == o,
+                onSelected: (_) => onChanged(o),
+              ),
+          ],
+        ),
       ),
     );
   }

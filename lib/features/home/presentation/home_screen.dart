@@ -1,119 +1,68 @@
-// ═══════════════════════════════════════════════════════════════════
-// FILE:     home_screen.dart
-// LAYER:    features / home / presentation
-// PURPOSE:  The app's landing screen — shows platform tiles (YouTube,
-//           YouTube Music, Custom URL) that launch the browser.
-//
-// NAVIGATION PATTERN — GoRouter extra params:
-//   When the user taps a tile, we navigate with:
-//     context.push('/browser', extra: 'https://m.youtube.com')
-//
-//   The `extra` parameter lets us pass arbitrary data to the destination
-//   route WITHOUT putting it in the URL. This is cleaner than URL query
-//   params for complex data. The receiving route (see router.dart) reads
-//   it with `state.extra as String`.
-//
-//   NOTE: `extra` is NOT preserved across browser refresh on web or
-//   deep links. For this app (mobile-only), that's fine.
-//
-// WIDGET COMPOSITION:
-//   _PlatformTile is a private widget (prefixed with _) that encapsulates
-//   the tile's visual design. Making it a separate widget keeps HomeScreen's
-//   build() method clean and makes each tile reusable. The underscore means
-//   it's only visible within this file.
-//
-// WHO CREATES ME: GoRouter's '/' route (see router.dart).
-// ═══════════════════════════════════════════════════════════════════
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-/// Home screen with platform tiles for launching video browsers.
-///
-/// This is a plain StatelessWidget (no state, no Riverpod) because it
-/// only displays static tiles and navigates on tap — no reactive data needed.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Vistream'),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings),
-            tooltip: 'Settings',
-            // context.push() is GoRouter's navigation method.
-            // push() adds to the stack (user can go back), vs go() which replaces.
-            onPressed: () => context.push('/settings'),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Header ──
-            Text(
-              'Browse Privately',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
+      body: SafeArea(
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: _HeroHeader()),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              sliver: SliverList.list(
+                children: [
+                  Text(
+                    'Discover',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _PlatformTile(
+                    icon: Icons.play_circle_rounded,
+                    name: 'YouTube',
+                    subtitle: 'Trending feed · Shorts · music',
+                    gradient: const [Color(0xFFFF1744), Color(0xFFD500F9)],
+                    onTap: () => context.push('/feed'),
+                  ),
+                  const SizedBox(height: 12),
+                  _PlatformTile(
+                    icon: Icons.search_rounded,
+                    name: 'Search',
+                    subtitle: 'Find any video instantly',
+                    gradient: const [Color(0xFF2962FF), Color(0xFF00B0FF)],
+                    onTap: () => context.push('/search'),
+                  ),
+                  const SizedBox(height: 12),
+                  _PlatformTile(
+                    icon: Icons.link_rounded,
+                    name: 'Paste link',
+                    subtitle: 'Open any YouTube URL or ID',
+                    gradient: const [Color(0xFF00C853), Color(0xFFAEEA00)],
+                    onTap: () => _showUrlDialog(context),
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    'Privacy',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const _PrivacyChips(),
+                ],
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Ad-free, tracker-free video browsing',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // ── Platform Tiles ──
-            Text(
-              'Platforms',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 12),
-            // Each tile passes a different URL via GoRouter's `extra` parameter.
-            // The BrowserScreen receives this URL as widget.initialUrl.
-            // We use m.youtube.com (mobile site) because it works better in
-            // a mobile WebView than the desktop site.
-            _PlatformTile(
-              icon: Icons.play_circle_filled,
-              name: 'YouTube',
-              subtitle: 'Videos, Shorts, Music',
-              color: Colors.red,
-              onTap: () => context.push(
-                '/browser',
-                extra: 'https://m.youtube.com',
-              ),
-            ),
-            const SizedBox(height: 12),
-            _PlatformTile(
-              icon: Icons.music_note,
-              name: 'YouTube Music',
-              subtitle: 'Ad-free music streaming',
-              color: Colors.redAccent,
-              onTap: () => context.push(
-                '/browser',
-                extra: 'https://music.youtube.com',
-              ),
-            ),
-            const SizedBox(height: 12),
-            _PlatformTile(
-              icon: Icons.language,
-              name: 'Custom URL',
-              subtitle: 'Enter any video site',
-              color: theme.colorScheme.primary,
-              onTap: () => _showUrlDialog(context),
             ),
           ],
         ),
@@ -123,18 +72,20 @@ class HomeScreen extends StatelessWidget {
 
   void _showUrlDialog(BuildContext context) {
     final controller = TextEditingController();
-
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Enter URL'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text('Open video'),
         content: TextField(
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.url,
           decoration: const InputDecoration(
-            hintText: 'https://example.com',
-            prefixIcon: Icon(Icons.link),
+            hintText: 'youtu.be/… or video ID',
+            prefixIcon: Icon(Icons.link_rounded),
           ),
           onSubmitted: (value) {
             Navigator.pop(ctx);
@@ -151,7 +102,7 @@ class HomeScreen extends StatelessWidget {
               Navigator.pop(ctx);
               _navigateToUrl(context, controller.text);
             },
-            child: const Text('Go'),
+            child: const Text('Play'),
           ),
         ],
       ),
@@ -159,66 +110,163 @@ class HomeScreen extends StatelessWidget {
   }
 
   void _navigateToUrl(BuildContext context, String url) {
-    var formatted = url.trim();
-    if (formatted.isEmpty) return;
-    if (!formatted.startsWith('http')) {
-      formatted = 'https://$formatted';
+    final input = url.trim();
+    if (input.isEmpty) return;
+    final id = _extractVideoId(input);
+    if (id != null) {
+      context.push('/watch/$id');
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a YouTube video URL or ID')),
+      );
     }
-    context.push('/browser', extra: formatted);
+  }
+
+  String? _extractVideoId(String input) {
+    final raw = input.startsWith('http') ? input : 'https://$input';
+    final uri = Uri.tryParse(raw);
+    if (uri == null) {
+      return RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(input) ? input : null;
+    }
+    if (uri.host.contains('youtu.be')) {
+      return uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
+    }
+    final v = uri.queryParameters['v'];
+    if (v != null && v.isNotEmpty) return v;
+    final shortsIdx = uri.pathSegments.indexOf('shorts');
+    if (shortsIdx != -1 && shortsIdx + 1 < uri.pathSegments.length) {
+      return uri.pathSegments[shortsIdx + 1];
+    }
+    return null;
   }
 }
 
-/// A private helper widget for the platform selection tiles.
-///
-/// The underscore prefix (_PlatformTile) makes this class file-private
-/// in Dart — it can only be used within home_screen.dart. This is good
-/// practice for widgets that are only relevant to one screen.
-///
-/// VoidCallback is a Dart typedef for `void Function()` — a function
-/// that takes no arguments and returns nothing. Perfect for onTap handlers.
+class _HeroHeader extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            scheme.primary.withValues(alpha: 0.25),
+            scheme.primary.withValues(alpha: 0.05),
+            Colors.transparent,
+          ],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFF1744), Color(0xFFD500F9)],
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.play_arrow_rounded,
+                    color: Colors.white, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'Vistream',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.settings_rounded),
+                tooltip: 'Settings',
+                onPressed: () => GoRouter.of(context).push('/settings'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Watch without\nthe noise.',
+            style: theme.textTheme.displaySmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.2,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Ad-free YouTube — background play, picture-in-picture, no tracking.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PlatformTile extends StatelessWidget {
   const _PlatformTile({
     required this.icon,
     required this.name,
     required this.subtitle,
-    required this.color,
+    required this.gradient,
     required this.onTap,
   });
 
   final IconData icon;
   final String name;
   final String subtitle;
-  final Color color;
+  final List<Color> gradient;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant,
-          width: 1,
-        ),
-      ),
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        child: Ink(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.3),
+            ),
+          ),
           child: Row(
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 56,
+                height: 56,
                 decoration: BoxDecoration(
-                  color: color.withAlpha(30),
-                  borderRadius: BorderRadius.circular(12),
+                  gradient: LinearGradient(colors: gradient),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: gradient.first.withValues(alpha: 0.35),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
-                child: Icon(icon, color: color, size: 28),
+                child: Icon(icon, color: Colors.white, size: 30),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -228,27 +276,71 @@ class _PlatformTile extends StatelessWidget {
                     Text(
                       name,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       subtitle,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
               Icon(
-                Icons.arrow_forward_ios,
-                size: 16,
-                color: theme.colorScheme.onSurfaceVariant,
+                Icons.arrow_forward_rounded,
+                color: scheme.onSurfaceVariant,
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PrivacyChips extends StatelessWidget {
+  const _PrivacyChips();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final items = [
+      (Icons.block_rounded, 'No ads'),
+      (Icons.visibility_off_rounded, 'No tracking'),
+      (Icons.picture_in_picture_alt_rounded, 'Picture-in-picture'),
+      (Icons.headphones_rounded, 'Background audio'),
+    ];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (icon, label) in items)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 16, color: scheme.primary),
+                const SizedBox(width: 6),
+                Text(label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    )),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

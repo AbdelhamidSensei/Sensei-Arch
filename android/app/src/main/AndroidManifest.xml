@@ -11,7 +11,8 @@
   - What intents the app can handle (launcher icon, text processing)
   ═══════════════════════════════════════════════════════════════════
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- INTERNET: Required for WebView to load any web content.
          Without this, all network requests silently fail. -->
@@ -23,12 +24,15 @@
          FOREGROUND_SERVICE_MEDIA_PLAYBACK is the specific type for audio/video
          (added in Android 14/API 34 for fine-grained permission control). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        tools:targetApi="34"/>
 
     <application
         android:label="Vistream"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        tools:ignore="MissingClass">
 
         <!-- ACTIVITY ATTRIBUTES EXPLAINED:
              - configChanges: tells Android NOT to recreate the activity when
@@ -66,6 +70,32 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- audio_service foreground MediaSessionService.
+             This is what surfaces the playback notification (with play/
+             pause/seek controls) when the app is backgrounded. The
+             handler is created in Dart (VistreamAudioHandler) and bound
+             via AudioService.init() in main(). -->
+        <service
+            android:name="com.ryanheise.audioservice.AudioService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="true"
+            tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService"/>
+            </intent-filter>
+        </service>
+
+        <!-- Receives media-button intents (BT headset play/pause,
+             lockscreen, Assistant) and routes them to the service. -->
+        <receiver
+            android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+            android:exported="true"
+            tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
 
         <!-- flutterEmbedding v2: uses the modern Flutter embedding API.
              v1 is deprecated. This affects how Flutter's engine connects

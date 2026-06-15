@@ -1,109 +1,110 @@
 // ═══════════════════════════════════════════════════════════════════
 // FILE:     MainActivity.kt
 // LAYER:    Android native (Kotlin)
-// PURPOSE:  The native Android side of the Flutter↔Android bridge for
-//           Picture-in-Picture (PiP) functionality.
+// PURPOSE:  PiP bridge with proper source-rect-hint and dynamic aspect
+//           ratio, so PiP frames the actual video region (not the
+//           white scaffold around it).
 //
-// HOW MethodChannel WORKS (the other side of pip_helper.dart):
-//   Flutter (Dart) and Android (Kotlin) run in different runtimes.
-//   MethodChannel is a message-passing bridge between them:
-//
-//   Dart calls:    _channel.invokeMethod('enterPiP')
-//                          ↓ (serialized message)
-//   Kotlin receives: call.method == "enterPiP" → runs enterPiPMode()
-//                          ↓ (serialized result)
-//   Dart gets:     result Future completes with true/false
-//
-//   The channel name ("com.vistream/pip") must match EXACTLY on both sides.
-//
-// PiP PARAMETERS:
-//   Android's PiP requires a PictureInPictureParams object:
-//   - setAspectRatio(Rational(16, 9)): the mini-player's aspect ratio.
-//     Rational is numerator/denominator — 16:9 for widescreen video.
-//   - PiP requires Android 8.0 (API 26, Build.VERSION_CODES.O) or higher.
-//
-// AUTO-PiP (onUserLeaveHint):
-//   Android calls onUserLeaveHint() when the user presses Home or switches
-//   apps. We auto-enter PiP here, but ONLY if Flutter told us it's allowed
-//   (meaning a video page is currently loaded). Without this check, the app
-//   would enter PiP on every Home press, even from the settings screen.
-//
-// WHO TALKS TO ME: PipHelper (pip_helper.dart) on the Dart side.
+// CHANGES vs the old version:
+//   - Dart passes the video widget's screen Rect (px) and aspect ratio
+//     (numerator/denominator) via setVideoBounds.
+//   - enterPictureInPictureMode uses setSourceRectHint(rect): Android
+//     animates from that rect and uses it for cropping — no more
+//     "half white" page chrome leaking into PiP.
+//   - On Android 12+ (S, API 31) we call setAutoEnterEnabled(true),
+//     which is the modern PiP-on-home flow; we fall back to
+//     onUserLeaveHint for API 26–30.
 // ═══════════════════════════════════════════════════════════════════
 package com.abdelhamid.sensei
 
 import android.app.PictureInPictureParams
-import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-// FlutterActivity is the base class for an Android Activity that hosts
-// a Flutter view. All Flutter Android apps need at least one of these.
 class MainActivity : FlutterActivity() {
 
-    // The channel name — must match PipHelper._channel in Dart exactly.
     private val PIP_CHANNEL = "com.vistream/pip"
 
-    // Flag controlled by Flutter to enable/disable auto-PiP.
-    // Set to true when a video page is loaded, false otherwise.
     private var pipAllowed = false
+    private var videoBounds: Rect? = null
+    private var aspect: Rational = Rational(16, 9)
 
-    // Called when Flutter's engine is ready. This is where we register
-    // the MethodChannel handler — the Kotlin side of the bridge.
-    //
-    // configureFlutterEngine is the standard place to set up platform
-    // channels in a Flutter Android app.
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        // Create the channel and register a handler for incoming method calls.
-        // The `when` block matches the method name string from Dart's invokeMethod().
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PIP_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    // Dart called: PipHelper.enterPiP()
-                    "enterPiP" -> {
-                        result.success(enterPiPMode())
-                    }
-                    // Dart called: PipHelper.setPiPAllowed(true/false)
-                    // call.argument<Boolean>("allowed") extracts the named
-                    // parameter from the Map that Dart passed.
+                    "enterPiP" -> result.success(enterPiPMode())
                     "setPiPAllowed" -> {
                         pipAllowed = call.argument<Boolean>("allowed") ?: false
+                        if (!pipAllowed) videoBounds = null
+                        applyAutoEnter()
                         result.success(true)
                     }
-                    // Unknown method — tell Dart it's not implemented.
+                    "setVideoBounds" -> {
+                        val l = call.argument<Int>("left") ?: 0
+                        val t = call.argument<Int>("top") ?: 0
+                        val r = call.argument<Int>("right") ?: 0
+                        val b = call.argument<Int>("bottom") ?: 0
+                        val num = (call.argument<Double>("num") ?: 16.0).toInt().coerceAtLeast(1)
+                        val den = (call.argument<Double>("den") ?: 9.0).toInt().coerceAtLeast(1)
+                        videoBounds = if (r > l && b > t) Rect(l, t, r, b) else null
+                        aspect = clampAspect(Rational(num, den))
+                        applyAutoEnter()
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
     }
 
-    // Actually enters PiP mode using Android's system API.
-    //
-    // Returns false if the device doesn't support PiP (pre-Android 8.0)
-    // or if an exception occurs (e.g., app not in foreground).
+    // Android enforces 1:2.39 .. 2.39:1 — clamp to avoid IllegalArgumentException.
+    private fun clampAspect(r: Rational): Rational {
+        val min = Rational(100, 239)
+        val max = Rational(239, 100)
+        return when {
+            r.toFloat() < min.toFloat() -> min
+            r.toFloat() > max.toFloat() -> max
+            else -> r
+        }
+    }
+
+    private fun buildParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val builder = PictureInPictureParams.Builder().setAspectRatio(aspect)
+        videoBounds?.let { builder.setSourceRectHint(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(pipAllowed)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    private fun applyAutoEnter() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val params = buildParams() ?: return
+        try { setPictureInPictureParams(params) } catch (_: Exception) {}
+    }
+
     private fun enterPiPMode(): Boolean {
-        // PiP requires Android 8.0+ (API level 26, codename "Oreo")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         return try {
-            val params = PictureInPictureParams.Builder()
-                // 16:9 widescreen ratio for the floating mini-player window.
-                // Rational(width, height) — Android enforces min 1:2.39 to max 2.39:1.
-                .setAspectRatio(Rational(16, 9))
-                .build()
+            val params = buildParams() ?: return false
             enterPictureInPictureMode(params)
             true
         } catch (_: Exception) { false }
     }
 
-    // Called by Android when the user presses Home or switches apps.
-    // We auto-enter PiP here, but ONLY if a video page is active.
+    // For API 26–30: no auto-enter API, so we enter PiP on home press.
+    // API 31+ handles this automatically via setAutoEnterEnabled.
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (pipAllowed) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipAllowed) {
             enterPiPMode()
         }
     }

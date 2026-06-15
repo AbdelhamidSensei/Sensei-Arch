@@ -71,4 +71,31 @@ class PipHelper {
       // Ignore — running on web/unsupported platform
     }
   }
+
+  /// Hand the OS the on-screen rect of the video widget (in device px)
+  /// plus its aspect ratio. The rect is used as source-rect-hint so PiP
+  /// crops from the actual video region (no white page chrome).
+  static Future<void> setVideoBounds({
+    required int left,
+    required int top,
+    required int right,
+    required int bottom,
+    required double aspectNumerator,
+    required double aspectDenominator,
+  }) async {
+    try {
+      await _channel.invokeMethod('setVideoBounds', {
+        'left': left,
+        'top': top,
+        'right': right,
+        'bottom': bottom,
+        'num': aspectNumerator,
+        'den': aspectDenominator,
+      });
+    } on PlatformException {
+      // Ignore
+    } on MissingPluginException {
+      // Ignore
+    }
+  }
 }
