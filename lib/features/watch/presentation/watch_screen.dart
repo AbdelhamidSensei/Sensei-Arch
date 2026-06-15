@@ -22,22 +22,44 @@
 //   so the notification/lockscreen UI reflects current playback.
 // ═══════════════════════════════════════════════════════════════════
 
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:vistream/core/audio/audio_providers.dart';
 import 'package:vistream/core/platform/pip_helper.dart';
+import 'package:vistream/features/download/application/download_controller.dart';
+import 'package:vistream/features/download/domain/download_entry.dart';
+import 'package:vistream/features/download/presentation/download_options_sheet.dart';
 import 'package:vistream/features/watch/data/stream_repository.dart';
 import 'package:vistream/features/watch/domain/watch_video.dart';
 
+/// -1 = disliked, 0 = none, 1 = liked
+typedef Reaction = int;
+
 class WatchScreen extends ConsumerStatefulWidget {
-  const WatchScreen({super.key, required this.videoId});
-  final String videoId;
+  const WatchScreen({
+    super.key,
+    this.videoId,
+    this.localPath,
+    this.localTitle,
+  }) : assert(
+          (videoId != null) ^ (localPath != null),
+          'Provide either videoId or localPath, not both',
+        );
+  final String? videoId;
+  final String? localPath;
+  final String? localTitle;
+
+  bool get isLocal => localPath != null;
 
   @override
   ConsumerState<WatchScreen> createState() => _WatchScreenState();
@@ -52,24 +74,98 @@ class _WatchScreenState extends ConsumerState<WatchScreen>
   WatchVideo? _video;
   Object? _error;
   bool _videoOnly = false;
+  Reaction _reaction = 0;
+  final List<StreamSubscription<dynamic>> _playerSubs = [];
+
+  static const _kReactionPrefix = 'reaction:';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
+    if (!widget.isLocal) _loadReaction();
+  }
+
+  Future<void> _loadReaction() async {
+    final p = await SharedPreferences.getInstance();
+    final r = p.getInt('$_kReactionPrefix${widget.videoId}') ?? 0;
+    if (mounted) setState(() => _reaction = r);
+  }
+
+  Future<void> _setReaction(Reaction r) async {
+    if (widget.videoId == null) return;
+    setState(() => _reaction = r);
+    final p = await SharedPreferences.getInstance();
+    if (r == 0) {
+      await p.remove('$_kReactionPrefix${widget.videoId}');
+    } else {
+      await p.setInt('$_kReactionPrefix${widget.videoId}', r);
+    }
+  }
+
+  void _shareLink() {
+    if (widget.videoId == null) {
+      // Local playback — share the file via the system share sheet.
+      final path = widget.localPath;
+      if (path != null) {
+        Share.shareXFiles([XFile(path)], subject: _video?.title);
+      }
+      return;
+    }
+    final id = widget.videoId!;
+    final title = _video?.title ?? 'YouTube video';
+    Share.share('https://youtu.be/$id', subject: title);
+  }
+
+  void _openDownload() {
+    final id = widget.videoId;
+    if (id == null) return; // can't redownload a local file
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => DownloadOptionsSheet(
+        url: 'https://www.youtube.com/watch?v=$id',
+      ),
+    );
   }
 
   Future<void> _load() async {
     try {
-      final repo = ref.read(streamRepositoryProvider);
-      final v = await repo.load(widget.videoId);
+      WatchVideo v;
+      if (widget.isLocal) {
+        // Synthetic WatchVideo for local file. Dimensions start at 16:9
+        // and get refreshed once media_kit reports the real width/height.
+        final path = widget.localPath!;
+        final title = widget.localTitle ??
+            path.split(RegExp(r'[\\/]')).last; // basename fallback
+        v = WatchVideo(
+          id: 'local:$path',
+          title: title,
+          author: 'Offline',
+          thumbnailUrl: '',
+          streamUrl: path,
+          duration: null,
+          videoWidth: 16,
+          videoHeight: 9,
+        );
+      } else {
+        final repo = ref.read(streamRepositoryProvider);
+        v = await repo.load(widget.videoId!);
+      }
+
       if (!mounted) return;
       await _player.open(Media(v.streamUrl));
       setState(() => _video = v);
 
-      // Bind the MediaSession to this player (best-effort; if the
-      // foreground service fails to init we still play, just no notif).
+      // Subscribe to width/height so PiP aspect stays accurate for both
+      // YouTube (initial value matches stream) and local files (we don't
+      // know dimensions until libmpv probes the file).
+      _playerSubs.add(_player.stream.width.listen((w) => _refreshAspect()));
+      _playerSubs.add(_player.stream.height.listen((h) => _refreshAspect()));
+
+      // Bind the MediaSession to this player (best-effort).
       final handler = await ref.read(audioHandlerProvider.future);
       handler?.bind(
         _player,
@@ -77,7 +173,7 @@ class _WatchScreenState extends ConsumerState<WatchScreen>
           id: v.id,
           title: v.title,
           artist: v.author,
-          artUri: Uri.tryParse(v.thumbnailUrl),
+          artUri: v.thumbnailUrl.isEmpty ? null : Uri.tryParse(v.thumbnailUrl),
           duration: v.duration,
         ),
       );
@@ -88,6 +184,27 @@ class _WatchScreenState extends ConsumerState<WatchScreen>
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  void _refreshAspect() {
+    final w = _player.state.width;
+    final h = _player.state.height;
+    final v = _video;
+    if (w == null || h == null || w <= 0 || h <= 0 || v == null) return;
+    if (v.videoWidth == w && v.videoHeight == h) return;
+    setState(() {
+      _video = WatchVideo(
+        id: v.id,
+        title: v.title,
+        author: v.author,
+        thumbnailUrl: v.thumbnailUrl,
+        streamUrl: v.streamUrl,
+        duration: v.duration,
+        videoWidth: w,
+        videoHeight: h,
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pushBounds());
   }
 
   void _pushBounds() {
@@ -116,6 +233,10 @@ class _WatchScreenState extends ConsumerState<WatchScreen>
 
   @override
   void dispose() {
+    for (final s in _playerSubs) {
+      s.cancel();
+    }
+    _playerSubs.clear();
     WidgetsBinding.instance.removeObserver(this);
     PipHelper.setPiPAllowed(false);
     _player.dispose();
@@ -248,30 +369,61 @@ class _WatchScreenState extends ConsumerState<WatchScreen>
                           ),
                         ),
                       ),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: Colors.black,
-                          shape: const StadiumBorder(),
+                      if (!widget.isLocal)
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.black,
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 18, vertical: 10),
+                          ),
+                          onPressed: () {},
+                          child: const Text('Subscribe',
+                              style: TextStyle(fontWeight: FontWeight.w700)),
+                        )
+                      else
+                        Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 18, vertical: 10),
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.cloud_off_rounded,
+                                  color: Colors.white, size: 14),
+                              SizedBox(width: 6),
+                              Text('Offline',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12)),
+                            ],
+                          ),
                         ),
-                        onPressed: () {},
-                        child: const Text('Subscribe',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 4),
                 _ActionRow(
+                  isLocal: widget.isLocal,
                   onPip: () async {
                     _pushBounds();
                     await PipHelper.enterPiP();
                   },
                   onVideoOnly: () => setState(() => _videoOnly = !_videoOnly),
                   isVideoOnly: _videoOnly,
+                  reaction: _reaction,
+                  onLike: () => _setReaction(_reaction == 1 ? 0 : 1),
+                  onDislike: () => _setReaction(_reaction == -1 ? 0 : -1),
+                  onShare: _shareLink,
+                  onSave: _openDownload,
                 ),
+                const SizedBox(height: 12),
+                if (!widget.isLocal) const _ActiveDownloadsBanner(),
                 const SizedBox(height: 24),
               ],
             ),
@@ -284,27 +436,67 @@ class _WatchScreenState extends ConsumerState<WatchScreen>
 
 class _ActionRow extends StatelessWidget {
   const _ActionRow({
+    required this.isLocal,
     required this.onPip,
     required this.onVideoOnly,
     required this.isVideoOnly,
+    required this.reaction,
+    required this.onLike,
+    required this.onDislike,
+    required this.onShare,
+    required this.onSave,
   });
+  final bool isLocal;
   final VoidCallback onPip;
   final VoidCallback onVideoOnly;
   final bool isVideoOnly;
+  final Reaction reaction;
+  final VoidCallback onLike;
+  final VoidCallback onDislike;
+  final VoidCallback onShare;
+  final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
-    final actions = [
-      (Icons.thumb_up_outlined, 'Like', null),
-      (Icons.thumb_down_outlined, 'Dislike', null),
-      (Icons.share_outlined, 'Share', null),
-      (Icons.picture_in_picture_alt_rounded, 'PiP', onPip),
-      (
-        isVideoOnly ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-        isVideoOnly ? 'Exit' : 'Theater',
-        onVideoOnly,
+    final actions = <_PillSpec>[
+      if (!isLocal) ...[
+        _PillSpec(
+          icon: reaction == 1 ? Icons.thumb_up : Icons.thumb_up_outlined,
+          label: 'Like',
+          active: reaction == 1,
+          onTap: onLike,
+        ),
+        _PillSpec(
+          icon: reaction == -1 ? Icons.thumb_down : Icons.thumb_down_outlined,
+          label: 'Dislike',
+          active: reaction == -1,
+          onTap: onDislike,
+        ),
+      ],
+      _PillSpec(
+        icon: Icons.share_outlined,
+        label: 'Share',
+        onTap: onShare,
       ),
-      (Icons.download_outlined, 'Save', null),
+      _PillSpec(
+        icon: Icons.picture_in_picture_alt_rounded,
+        label: 'PiP',
+        onTap: onPip,
+      ),
+      _PillSpec(
+        icon: isVideoOnly
+            ? Icons.fullscreen_exit_rounded
+            : Icons.fullscreen_rounded,
+        label: isVideoOnly ? 'Exit' : 'Theater',
+        active: isVideoOnly,
+        onTap: onVideoOnly,
+      ),
+      if (!isLocal)
+        _PillSpec(
+          icon: Icons.download_outlined,
+          label: 'Save',
+          onTap: onSave,
+        ),
     ];
     return SizedBox(
       height: 76,
@@ -313,45 +505,181 @@ class _ActionRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         itemCount: actions.length,
         separatorBuilder: (_, i) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final (icon, label, onTap) = actions[i];
-          return _PillAction(icon: icon, label: label, onTap: onTap);
-        },
+        itemBuilder: (_, i) => _PillAction(spec: actions[i]),
       ),
     );
   }
 }
 
-class _PillAction extends StatelessWidget {
-  const _PillAction({required this.icon, required this.label, this.onTap});
+class _PillSpec {
+  const _PillSpec({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
   final IconData icon;
   final String label;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
+  final bool active;
+}
+
+class _PillAction extends StatelessWidget {
+  const _PillAction({required this.spec});
+  final _PillSpec spec;
 
   @override
   Widget build(BuildContext context) {
+    final bg = spec.active
+        ? Colors.white
+        : Colors.white.withValues(alpha: 0.08);
+    final fg = spec.active ? Colors.black : Colors.white;
     return Material(
-      color: Colors.white.withValues(alpha: 0.08),
+      color: bg,
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
+        onTap: spec.onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: Colors.white, size: 18),
+              Icon(spec.icon, color: fg, size: 18),
               const SizedBox(width: 8),
-              Text(label,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13)),
+              Text(
+                spec.label,
+                style: TextStyle(
+                  color: fg,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Inline banner that shows currently downloading items + a "see all" link
+/// to the Downloads screen. Lives at the bottom of the watch info column.
+class _ActiveDownloadsBanner extends ConsumerWidget {
+  const _ActiveDownloadsBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries = ref.watch(downloadControllerProvider);
+    final active = entries.where((e) => e.isActive).toList();
+    if (active.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => context.push('/downloads'),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.downloading_rounded,
+                        color: Colors.white, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        active.length == 1
+                            ? 'Downloading ${active.first.filename}'
+                            : 'Downloading ${active.length} files',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded,
+                        color: Colors.white70, size: 20),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                for (final e in active.take(2)) ...[
+                  _BannerProgressRow(entry: e),
+                  if (e != active.take(2).last) const SizedBox(height: 8),
+                ],
+                if (active.length > 2) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '+${active.length - 2} more',
+                    style: const TextStyle(
+                      color: Colors.white60,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BannerProgressRow extends StatelessWidget {
+  const _BannerProgressRow({required this.entry});
+  final DownloadEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                entry.filename,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${(entry.progress * 100).toStringAsFixed(0)}%',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+            value: entry.progress > 0 ? entry.progress : null,
+            minHeight: 4,
+            backgroundColor: Colors.white.withValues(alpha: 0.15),
+            valueColor:
+                const AlwaysStoppedAnimation(Color(0xFFE53935)),
+          ),
+        ),
+      ],
     );
   }
 }

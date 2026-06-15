@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../download/presentation/download_options_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -36,11 +37,11 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   _PlatformTile(
-                    icon: Icons.search_rounded,
-                    name: 'Search',
-                    subtitle: 'Find any video instantly',
+                    icon: Icons.download_rounded,
+                    name: 'Download',
+                    subtitle: 'Save any video for offline',
                     gradient: const [Color(0xFF2962FF), Color(0xFF00B0FF)],
-                    onTap: () => context.push('/search'),
+                    onTap: () => _showDownloadDialog(context),
                   ),
                   const SizedBox(height: 12),
                   _PlatformTile(
@@ -107,6 +108,64 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  void _showDownloadDialog(BuildContext context) {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text('Download video'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            hintText: 'youtu.be/… or video ID',
+            prefixIcon: Icon(Icons.download_rounded),
+          ),
+          onSubmitted: (value) {
+            Navigator.pop(ctx);
+            _openDownloadOptions(context, value);
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openDownloadOptions(context, controller.text);
+            },
+            child: const Text('Next'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openDownloadOptions(BuildContext context, String url) {
+    final input = url.trim();
+    if (input.isEmpty) return;
+    
+    final id = _extractVideoId(input);
+    if (id != null) {
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (context) => DownloadOptionsSheet(url: 'https://www.youtube.com/watch?v=$id'),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid YouTube video URL or ID')),
+      );
+    }
   }
 
   void _navigateToUrl(BuildContext context, String url) {
@@ -186,6 +245,11 @@ class _HeroHeader extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.download_rounded),
+                tooltip: 'Downloads',
+                onPressed: () => GoRouter.of(context).push('/downloads'),
+              ),
               IconButton(
                 icon: const Icon(Icons.settings_rounded),
                 tooltip: 'Settings',

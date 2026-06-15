@@ -31,6 +31,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:vistream/features/download/presentation/downloads_screen.dart';
 import 'package:vistream/features/feed/presentation/feed_screen.dart';
 import 'package:vistream/features/home/presentation/home_screen.dart';
 import 'package:vistream/features/search/presentation/search_screen.dart';
@@ -61,6 +62,22 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: '/play',
+        name: 'play',
+        builder: (context, state) {
+          // extra is a map: { 'path': String, 'title': String? }
+          final extra = state.extra as Map<String, dynamic>?;
+          final path = extra?['path'] as String?;
+          final title = extra?['title'] as String?;
+          if (path == null) {
+            return const Scaffold(
+              body: Center(child: Text('Missing file path')),
+            );
+          }
+          return WatchScreen(localPath: path, localTitle: title);
+        },
+      ),
+      GoRoute(
         path: '/feed',
         name: 'feed',
         builder: (context, state) => const FeedScreen(),
@@ -69,6 +86,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/search',
         name: 'search',
         builder: (context, state) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: '/downloads',
+        name: 'downloads',
+        builder: (context, state) => const DownloadsScreen(),
       ),
       GoRoute(
         path: '/settings',
